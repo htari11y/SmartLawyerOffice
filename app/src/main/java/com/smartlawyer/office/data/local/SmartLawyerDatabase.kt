@@ -142,7 +142,7 @@ interface SmartLawyerDao {
     suspend fun insertClient(client: ClientEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertCase(case: CaseEntity): Long
+    suspend fun insertCase(caseEntity: CaseEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertHearing(hearing: HearingEntity): Long
