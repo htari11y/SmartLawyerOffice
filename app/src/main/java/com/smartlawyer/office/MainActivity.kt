@@ -1,66 +1,173 @@
 package com.smartlawyer.office
-
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import com.smartlawyer.office.data.local.SmartLawyerDatabase
-import com.smartlawyer.office.data.repository.SmartLawyerRepository
-import com.smartlawyer.office.domain.ai.LibrarySeedImporter
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.smartlawyer.office.domain.documents.DocumentConverterAndPrinter
+import com.smartlawyer.office.domain.documents.PrintPageConfig
 import com.smartlawyer.office.domain.security.SecurityAndBackupManager
-import com.smartlawyer.office.ui.OfficeNavigation
+import com.smartlawyer.office.ui.screens.*
 import com.smartlawyer.office.ui.theme.SmartLawyerTheme
-import com.smartlawyer.office.ui.viewmodel.DashboardViewModel
-
-class MainActivity : ComponentActivity() {
-    private val database by lazy {
-        SmartLawyerDatabase.create(
-            applicationContext,
-            SecurityAndBackupManager(applicationContext)
-        )
-    }
-
-    private val dashboardViewModel by viewModels<DashboardViewModel> {
-        DashboardViewModelFactory(
-            SmartLawyerRepository(database.lawyerDao()),
-            LibrarySeedImporter(applicationContext, database)
-        )
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            val state by dashboardViewModel.uiState.collectAsState()
-            SmartLawyerTheme {
-                OfficeNavigation(
-                    dashboardState = state,
-                    onSearch = dashboardViewModel::onSearch,
-                    onToolbarAction = dashboardViewModel::onToolbarAction
-                )
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) database.close()
-        super.onDestroy()
-    }
-
+import com.smartlawyer.office.ui.viewmodel.SmartLawyerViewModel
+import java.io.File
+class MainActivity : FragmentActivity() {
+private val viewModel: SmartLawyerViewModel by viewModels()
+override fun onCreate(savedInstanceState: Bundle?) {
+super.onCreate(savedInstanceState)
+val securityManager = SecurityAndBackupManager(this)
+val docPrinter = DocumentConverterAndPrinter(this)
+val scannerOptions = GmsDocumentScannerOptions.Builder()
+.setGalleryImportAllowed(true)
+.setPageLimit(20)
+.setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF, GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+.setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+.build()
+val documentScanner = GmsDocumentScanning.getClient(scannerOptions)
+setContent {
+SmartLawyerTheme {
+var isAuthenticated by remember { mutableStateOf(false) }
+var currentRoute by remember { mutableStateOf("DASHBOARD") }
+var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
+val uiState by viewModel.uiState.collectAsState()
+val liveCases by viewModel.liveCasesList.collectAsState()
+val liveFinancials by viewModel.liveFinancialsList.collectAsState()
+val totalCollected = remember(liveFinancials) { liveFinancials.filter { it.isReceipt }.sumOf { it.amount } }
+val totalExpenses = remember(liveFinancials) { liveFinancials.filter { !it.isReceipt }.sumOf { it.amount } }
+val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+if (result.resultCode == RESULT_OK) {
+val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+if (scanResult?.pdf?.uri != null) {
+Toast.makeText(this@MainActivity, "تم مسح المستند وحفظه كـ PDF", Toast.LENGTH_LONG).show()
 }
-
-private class DashboardViewModelFactory(
-    private val repository: SmartLawyerRepository,
-    private val librarySeedImporter: LibrarySeedImporter
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(DashboardViewModel::class.java)) {
-            return DashboardViewModel(repository, librarySeedImporter) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
-    }
+}
+}
+val mediaPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+if (uri != null) {
+Toast.makeText(this@MainActivity, "تم استيراد الملف وجارٍ تفريغه...", Toast.LENGTH_LONG).show()
+}
+}
+LaunchedEffect(Unit) {
+securityManager.authenticateLawyer(
+activity = this@MainActivity,
+onSuccess = { isAuthenticated = true },
+onError = { err -> Toast.makeText(this@MainActivity, "تنبيه أمني: $err", Toast.LENGTH_LONG).show() }
+)
+}
+LaunchedEffect(uiState.statusMessage) {
+uiState.statusMessage?.let { msg ->
+Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+viewModel.clearStatusMessage()
+}
+}
+BackHandler(enabled = currentRoute != "DASHBOARD") { currentRoute = "DASHBOARD" }
+if (!isAuthenticated) {
+Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+Text("بانتظار التحقق بالبصمة لفتح مكتب المحامي الذكي...")
+}
+} else {
+when (currentRoute) {
+"DASHBOARD" -> SmartLawyerDashboardScreen(
+activeCasesCount = liveCases.size,
+todayHearingsCount = uiState.todayHearingsCount,
+overdueAlertsCount = uiState.overdueAlertsCount,
+pendingFeesTotal = "${totalCollected - totalExpenses} ر.ي",
+hearingsList = uiState.hearingsList,
+onNavigateToSection = { selectedRoute ->
+currentRoute = when (selectedRoute) {
+"CASES" -> "CASES"
+"FINANCIALS" -> "FINANCIALS"
+"ARCHIVE", "LIBRARY", "SCANNER" -> "ARCHIVE"
+"AI_DRAFTER" -> "AI_DRAFTER"
+else -> "DASHBOARD"
+}
+},
+onOpenHearingUpdate = { hearingId -> Toast.makeText(this, "فتح محضر الجلسة #$hearingId", Toast.LENGTH_SHORT).show() },
+onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
+onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
+)
+"CASES" -> CasesAndClientsScreen(
+cases = liveCases,
+onAddNewCase = { num, yr, client, court, judge, subj ->
+viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
+},
+onSelectCase = { caseId -> Toast.makeText(this, "فتح ملف القضية #$caseId", Toast.LENGTH_SHORT).show() },
+onToolbarAction = { action ->
+if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action)
+}
+)
+"FINANCIALS" -> FinancialsScreen(
+totalAgreed = totalCollected,
+totalCollected = totalCollected,
+totalExpenses = totalExpenses,
+transactions = liveFinancials,
+onAddTransaction = { isReceipt, amount, desc, receiptNo ->
+viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo)
+},
+onToolbarAction = { action ->
+if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action)
+}
+)
+"ARCHIVE" -> ArchiveAndScannerScreen(
+localLibraryPath = localLibraryPath,
+documents = emptyList(),
+onChangeLibraryPath = { newPath ->
+localLibraryPath = newPath
+File(newPath).mkdirs()
+Toast.makeText(this, "تم تحديث مسار المكتبة المحلية", Toast.LENGTH_SHORT).show()
+},
+onLaunchCameraScanner = { _ ->
+documentScanner.getStartScanIntent(this@MainActivity)
+.addOnSuccessListener { scannerLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+},
+onImportAudioOrVideo = { mediaPickerLauncher.launch("/") },
+onSearchByContent = {},
+onOpenDocument = {},
+onToolbarAction = { action ->
+if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action)
+}
+)
+"AI_DRAFTER" -> LegalDraftingStudioScreen(
+initialDraftText = uiState.currentDraftText,
+citedReferences = uiState.citedReferences,
+onGenerateWithAi = { country, court, docType, prompt ->
+viewModel.generateLegalDocument(null, country, court, docType, prompt)
+},
+onExportWord = { title, body ->
+val outFile = File(getExternalFilesDir(null), "$title.docx")
+docPrinter.exportTextToRtlDocx(title, body, outFile)
+Toast.makeText(this, "تم التصدير إلى Word: ${outFile.name}", Toast.LENGTH_LONG).show()
+},
+onExportPdfAndPrint = { title, body ->
+val pdfFile = File(cacheDir, "$title.pdf")
+val config = PrintPageConfig()
+docPrinter.renderLegalTextToPdf(title, body, config, pdfFile)
+docPrinter.printPdfDocument(title, pdfFile, config)
+},
+onToolbarAction = { action ->
+if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action)
+}
+)
+}
+if (uiState.isLoading) {
+Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+}
+}
+}
+}
 }
