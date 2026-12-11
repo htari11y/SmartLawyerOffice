@@ -1,0 +1,73 @@
+{
+  "reviewed_at": "2026-12-11",
+  "overall_status": "NOT_OFFICIALLY_VERIFIED",
+  "review_method": "Compared supplied excerpts against a public GitHub transcription of Yemeni laws. This is a secondary source, not an official publication.",
+  "official_verification_note": "Official Yemeni legal portals could not be reached from this environment. No record is approved as a verified legal authority.",
+  "comparison_source": {
+    "repository": "https://github.com/Ismail-aziz832/yemen-laws-database",
+    "commit": "d09b2ae3263dd9630aa698118bd581f50017b129",
+    "files": [
+      "قانون_المرافعات_2021 .md",
+      "قانون_الإجراءات_13_1994 .md",
+      "قانون_الإثبات_رقم_20_لسنة_1996.md",
+      "القانون_المدني_14_2002 .md",
+      "قانون_التجارة_16_1998.md"
+    ]
+  },
+  "records": [
+    {
+      "law_name": "قانون المرافعات والتنفيذ المدني رقم (40) لسنة 2002م وتعديلاته",
+      "article_number": "275",
+      "review_result": "PARTIAL_MISMATCH",
+      "finding": "The compared text gives a general 60-day appeal period. The start-date rule appears separately under article 276, so the supplied excerpt combines articles and overstates the wording of article 275."
+    },
+    {
+      "law_name": "قانون المرافعات والتنفيذ المدني رقم (40) لسنة 2002م وتعديلاته",
+      "article_number": "293",
+      "review_result": "MISMATCH",
+      "finding": "The compared 2021 text of article 293 concerns reconsideration of a final judgment at the request of the President, not a 60-day cassation period."
+    },
+    {
+      "law_name": "قانون المرافعات والتنفيذ المدني رقم (40) لسنة 2002م وتعديلاته",
+      "article_number": "182",
+      "review_result": "MISMATCH",
+      "finding": "The compared 2021 text concerns curing defects in the statement of claim or service by appearance or filing a defense memorandum, not the supplied rule about raising procedural objections together."
+    },
+    {
+      "law_name": "قانون المرافعات والتنفيذ المدني رقم (40) لسنة 2002م وتعديلاته",
+      "article_number": "328",
+      "review_result": "PARTIAL_MISMATCH",
+      "finding": "The compared article lists enforceable instruments. The supplied text adds prerequisites concerning the existence, amount, and maturity of the right; these should not be attributed to article 328 without checking the preceding provisions and an official consolidated text."
+    },
+    {
+      "law_name": "قانون الإجراءات الجزائية رقم (13) لسنة 1994م",
+      "article_number": "417",
+      "review_result": "MISMATCH",
+      "finding": "The compared article identifies the parties entitled to appeal criminal judgments; it does not state the supplied 15-day deadline."
+    },
+    {
+      "law_name": "قانون الإجراءات الجزائية رقم (13) لسنة 1994م",
+      "article_number": "173",
+      "review_result": "MISMATCH",
+      "finding": "The compared article concerns entry into residences while executing an arrest warrant, not the supplied rule about arrest authority and access to counsel."
+    },
+    {
+      "law_name": "قانون الإثبات الشرعي رقم (21) لسنة 1992م وتعديلاته",
+      "article_number": "9",
+      "review_result": "MISMATCH",
+      "finding": "The compared consolidated text says article 9 requires a present defendant to answer by admission or denial. It does not contain the supplied burden-of-proof wording."
+    },
+    {
+      "law_name": "القانون المدني رقم (14) لسنة 2002م",
+      "article_number": "211",
+      "review_result": "PARTIAL_MISMATCH",
+      "finding": "Article 211 in the compared text addresses contractual obligation and exceptional circumstances. The supplied excerpt also includes language found in article 212 and is not an exact quotation."
+    },
+    {
+      "law_name": "القانون التجاري رقم (32) لسنة 1991م وتعديلاته",
+      "article_number": "474",
+      "review_result": "MISMATCH",
+      "finding": "Article 474 in the compared consolidated text explains references to the first, middle, or last day of a month for a bill of exchange's due date, not the supplied definition of a bill of exchange."
+    }
+  ]
+}
