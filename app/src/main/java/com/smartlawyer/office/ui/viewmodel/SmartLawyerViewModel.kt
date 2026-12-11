@@ -3,16 +3,15 @@ package com.smartlawyer.office.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.smartlawyer.office.data.local.SmartLawyerDatabase
+import com.smartlawyer.office.data.local.*
 import com.smartlawyer.office.data.repository.SmartLawyerRepository
-import com.smartlawyer.office.domain.ai.AiProviderMode
-import com.smartlawyer.office.domain.ai.LibrarySeedImporter
-import com.smartlawyer.office.domain.ai.LocalLegalRagEngine
-import com.smartlawyer.office.ui.screens.CaseUiItem
-import com.smartlawyer.office.ui.screens.FinancialItemUi
-import com.smartlawyer.office.ui.screens.UpcomingHearingUiModel
+import com.smartlawyer.office.domain.ai.*
+import com.smartlawyer.office.domain.alarm.HearingAlarmScheduler
+import com.smartlawyer.office.ui.screens.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -23,12 +22,18 @@ data class SmartLawyerUiState(
     val hearingsList: List<UpcomingHearingUiModel> = emptyList(),
     val currentDraftText: String = "",
     val citedReferences: List<String> = emptyList(),
-    val activeAiProvider: AiProviderMode = AiProviderMode.LOCAL_ON_DEVICE,
+    val activeAiProvider: AiProviderMode = AiProviderMode.CLOUD_GEMINI,
     val statusMessage: String? = null
 )
 
 class SmartLawyerViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = SmartLawyerDatabase.getInstance(application)
     private val repository = SmartLawyerRepository(application.applicationContext)
+    private val ragEngine = LocalLegalRagEngine(db.libraryDao())
+    private val docReader = RealDocumentReader(application.applicationContext)
+    val cloudAiClient = RealCloudAiClient(application.applicationContext)
+    private val realAssistant = HybridLegalAssistant(ragEngine, db.caseDao(), cloudAiClient)
+    private val alarmScheduler = HearingAlarmScheduler(application.applicationContext)
 
     private val _uiState = MutableStateFlow(SmartLawyerUiState())
     val uiState: StateFlow<SmartLawyerUiState> = _uiState.asStateFlow()
@@ -57,7 +62,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                 FinancialItemUi(
                     transId = t.transId,
                     receiptNumber = t.receiptNumber,
-                    clientAndCase = "قيد مالي عام",
+                    clientAndCase = "قيد مالي",
                     description = t.description,
                     amount = t.amount,
                     isReceipt = t.transType == "RECEIPT",
@@ -68,16 +73,65 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        viewModelScope.launch {
-            val db = SmartLawyerDatabase.getInstance(application)
-            val rag = LocalLegalRagEngine(db.libraryDao())
-            val importer = LibrarySeedImporter(application, db.libraryDao(), rag)
-            val count = importer.importInitialLawsIfNeeded()
-            if (count > 0) {
-                _uiState.update { it.copy(statusMessage = "تم تهيئة المكتبة القانونية بـ $count مادة تشريعية") }
+        refreshDashboardData()
+    }
+
+    fun indexRealLocalLibraryFolder(folderPath: String, country: String = "الجمهورية اليمنية") {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isLoading = true, statusMessage = "جاري فهرسة الملفات الحقيقية في المجلد...") }
+            val dir = File(folderPath)
+            if (!dir.exists()) dir.mkdirs()
+            val files = dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in listOf("pdf", "docx", "txt") } ?: emptyList()
+            var indexedPagesCount = 0
+            for (file in files) {
+                val pages = docReader.extractPagesFromFile(file)
+                if (pages.isNotEmpty()) {
+                    ragEngine.indexTextDocument(file.nameWithoutExtension, file.absolutePath, country, pages)
+                    indexedPagesCount += pages.size
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    statusMessage = "تمت فهرسة ${files.size} ملف حقيقي ($indexedPagesCount صفحة) في المكتبة المحلية"
+                )
             }
         }
-        refreshDashboardData()
+    }
+
+    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val hId = db.hearingDao().insertHearing(
+                HearingEntity(
+                    caseId = caseId,
+                    hearingDate = dateMillis,
+                    hearingTime = time,
+                    courtDecision = null,
+                    decisionCategory = "قادمة",
+                    nextHearingDate = null,
+                    attendingLawyer = lawyer,
+                    notes = null
+                )
+            )
+            alarmScheduler.scheduleFivePmAlert(hId, dateMillis, caseNum, client)
+            refreshDashboardData()
+            _uiState.update { it.copy(statusMessage = "تمت جدولة الجلسة وتفعيل منبه الساعة 5:00 مساءً") }
+        }
+    }
+
+    fun updateRealHearingMinutes(hearingId: Long, decision: String, category: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val details = db.hearingDao().getHearingWithCaseAndClient(hearingId) ?: return@launch
+            db.hearingDao().insertHearing(
+                details.hearing.copy(
+                    courtDecision = decision,
+                    decisionCategory = category,
+                    isMinutesUpdated = true
+                )
+            )
+            refreshDashboardData()
+            _uiState.update { it.copy(statusMessage = "تم تحديث محضر الجلسة وإيقاف التنبيه المتكرر") }
+        }
     }
 
     fun createAndSaveCase(number: String, yearStr: String, client: String, court: String, judge: String, subject: String) {
@@ -97,7 +151,6 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshDashboardData() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
             val pendingList = repository.getPendingHearingsForDashboard()
             val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
             val uiHearings = pendingList.map { item ->
@@ -113,34 +166,19 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             }
             _uiState.update {
                 it.copy(
-                    isLoading = false,
                     overdueAlertsCount = uiHearings.count { h -> h.isOverdueMinutes },
-                    hearingsList = uiHearings
-                )
-            }
-        }
-    }
 
-    fun generateLegalDocument(caseId: Long?, country: String, jurisdiction: String, docType: String, prompt: String) {
-        viewModelScope.launch {
-يُرجى استخدام الرمز البرمجي بحذر.
-_uiState.update { it.copy(isLoading = true, statusMessage = "جاري البحث في المكتبة القانونية وصياغة المسودة...") }
-val (draft, sources) = repository.requestAiLegalDraft(caseId, country, jurisdiction, docType, prompt, _uiState.value.activeAiProvider)
-val refs = sources.map { "${it.sourceTitle} - مادة (${it.articleNumber ?: "عام"}) [${it.effectiveStatus}]" }
-_uiState.update { it.copy(isLoading = false, currentDraftText = draft, citedReferences = refs, statusMessage = "تم إعداد المسودة بنجاح") }
+Toast.makeText(this@MainActivity, "تم إنشاء النسخة المشفرة: ${destZip.name}", Toast.LENGTH_LONG).show()
+}
+},
+onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+)
+}
+if (uiState.isLoading) {
+Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 }
-fun handleToolbarAction(actionId: String) {
-when (actionId) {
-"REFRESH" -> {
-refreshDashboardData()
-_uiState.update { it.copy(statusMessage = "تم تحديث البيانات من قاعدة البيانات") }
-}
-"SAVE" -> _uiState.update { it.copy(statusMessage = "تم الحفظ في قاعدة البيانات المشفرة") }
-"DELETE" -> _uiState.update { it.copy(statusMessage = "تم الحذف وتسجيل العملية") }
 }
 }
-fun clearStatusMessage() {
-_uiState.update { it.copy(statusMessage = null) }
 }
 }
