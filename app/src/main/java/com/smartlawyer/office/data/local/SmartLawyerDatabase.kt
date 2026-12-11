@@ -1,178 +1,189 @@
 package com.smartlawyer.office.data.local
 
 import android.content.Context
-import androidx.room.Dao
-import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.*
+import com.smartlawyer.office.domain.security.SecurityAndBackupManager
 import kotlinx.coroutines.flow.Flow
 import net.sqlcipher.database.SupportFactory
-import com.smartlawyer.office.domain.security.SecurityAndBackupManager
 
 @Entity(tableName = "clients")
 data class ClientEntity(
     @PrimaryKey(autoGenerate = true) val clientId: Long = 0,
     val fullName: String,
-    val phone: String = "",
-    val address: String = ""
+    val nationalId: String?,
+    val phone: String,
+    val address: String?,
+    val clientRole: String,
+    val archiveFolderPath: String,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
     tableName = "cases",
-    foreignKeys = [
-        ForeignKey(
-            entity = ClientEntity::class,
-            parentColumns = ["clientId"],
-            childColumns = ["clientId"],
-            onDelete = ForeignKey.RESTRICT
-        )
-    ],
-    indices = [Index("clientId"), Index(value = ["caseNumber", "year"], unique = true)]
+    foreignKeys = [ForeignKey(
+        entity = ClientEntity::class,
+        parentColumns = ["clientId"],
+        childColumns = ["clientId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("clientId"), Index("caseNumber")]
 )
 data class CaseEntity(
     @PrimaryKey(autoGenerate = true) val caseId: Long = 0,
     val clientId: Long,
     val caseNumber: String,
-    val year: Int,
-    val courtName: String,
+    val registrationYear: Int,
+    val courtOrProsecution: String,
+    val judgeName: String?,
     val caseType: String,
+    val subject: String,
+    val litigationStage: String,
+    val opponentsInfo: String,
     val status: String,
-    val stage: String
+    val agreedFees: Double = 0.0,
+    val archiveFolderPath: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
     tableName = "hearings",
-    foreignKeys = [
-        ForeignKey(
-            entity = CaseEntity::class,
-            parentColumns = ["caseId"],
-            childColumns = ["caseId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("caseId"), Index("hearingDateEpochMillis")]
+    foreignKeys = [ForeignKey(
+        entity = CaseEntity::class,
+        parentColumns = ["caseId"],
+        childColumns = ["caseId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("caseId"), Index("hearingDate")]
 )
 data class HearingEntity(
     @PrimaryKey(autoGenerate = true) val hearingId: Long = 0,
     val caseId: Long,
-    val hearingDateEpochMillis: Long,
-    val decisionType: String? = null,
-    val minutesText: String = "",
-    val isUpdated: Boolean = false,
-    val remindersDisabled: Boolean = false
+    val hearingDate: Long,
+    val hearingTime: String,
+    val courtDecision: String?,
+    val decisionCategory: String,
+    val nextHearingDate: Long?,
+    val attendingLawyer: String,
+    val notes: String?,
+    val isMinutesUpdated: Boolean = false,
+    val isAlarmDismissed: Boolean = false
 )
 
 @Entity(
     tableName = "financial_transactions",
-    foreignKeys = [
-        ForeignKey(
-            entity = CaseEntity::class,
-            parentColumns = ["caseId"],
-            childColumns = ["caseId"],
-            onDelete = ForeignKey.RESTRICT
-        )
-    ],
     indices = [Index("caseId")]
 )
 data class FinancialTransactionEntity(
-    @PrimaryKey(autoGenerate = true) val transactionId: Long = 0,
+    @PrimaryKey(autoGenerate = true) val transId: Long = 0,
     val caseId: Long,
-    val amountMinorUnits: Long,
-    val type: String,
-    val occurredAtEpochMillis: Long,
-    val notes: String = ""
+    val clientId: Long,
+    val transType: String,
+    val amount: Double,
+    val description: String,
+    val receiptNumber: String,
+    val transDate: Long = System.currentTimeMillis()
 )
 
 @Entity(
-    tableName = "documents",
-    foreignKeys = [
-        ForeignKey(
-            entity = CaseEntity::class,
-            parentColumns = ["caseId"],
-            childColumns = ["caseId"],
-            onDelete = ForeignKey.SET_NULL
-        )
-    ],
-    indices = [Index("caseId")]
+    tableName = "archived_documents",
+    indices = [Index("caseId"), Index("clientId"), Index("docCategory")]
 )
 data class DocumentEntity(
-    @PrimaryKey(autoGenerate = true) val documentId: Long = 0,
-    val caseId: Long? = null,
-    val displayName: String,
+    @PrimaryKey(autoGenerate = true) val docId: Long = 0,
+    val caseId: Long?,
+    val clientId: Long?,
+    val title: String,
     val filePath: String,
-    val mimeType: String,
-    val extractedText: String = "",
-    val createdAtEpochMillis: Long
+    val fileExtension: String,
+    val docCategory: String,
+    val extractedText: String,
+    val tags: String,
+    val version: Int = 1,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(
-    tableName = "document_chunks",
-    indices = [
-        Index(value = ["sourceAsset", "sourceName", "articleNumber"], unique = true),
-        Index(value = ["country", "jurisdiction", "isVerified"])
-    ]
-)
+@Entity(tableName = "library_chunks", indices = [Index("country")])
 data class DocumentChunkEntity(
     @PrimaryKey(autoGenerate = true) val chunkId: Long = 0,
     val sourceName: String,
-    val sourceAsset: String,
+    val filePath: String,
     val country: String,
-    val jurisdiction: String,
-    val articleNumber: String,
-    val claimedStatus: String,
-    val verificationStatus: String = "UNVERIFIED",
-    val isVerified: Boolean = false,
+    val jurisdiction: String? = "عام",
+    val articleNumber: String?,
+    val status: String,
     val pageNumber: Int,
     val content: String,
-    val embeddingJson: String? = null
+    val embeddingJson: String
+)
+
+data class HearingWithCaseAndClient(
+    @Embedded val hearing: HearingEntity,
+    val caseNumber: String,
+    val clientName: String
+)
+
+data class CaseWithClientInfo(
+    @Embedded val caseEntity: CaseEntity,
+    val clientName: String
 )
 
 @Dao
-interface SmartLawyerDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
+interface ClientDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClient(client: ClientEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertCase(caseEntity: CaseEntity): Long
+    @Query("SELECT * FROM clients WHERE fullName = :name LIMIT 1")
+    suspend fun findClientByName(name: String): ClientEntity?
+}
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
+@Dao
+interface HearingDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHearing(hearing: HearingEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
+    @Query("SELECT h.*, c.caseNumber, cl.fullName AS clientName FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.hearingId = :hearingId")
+    suspend fun getHearingWithCaseAndClient(hearingId: Long): HearingWithCaseAndClient?
+
+    @Query("SELECT h.*, c.caseNumber, cl.fullName AS clientName FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.isMinutesUpdated = 0 AND h.isAlarmDismissed = 0 AND h.decisionCategory != 'تم النطق بالحكم'")
+    suspend fun getUnupdatedActiveHearings(): List<HearingWithCaseAndClient>
+
+    @Query("UPDATE hearings SET isAlarmDismissed = 1 WHERE hearingId = :hearingId")
+    suspend fun dismissHearingAlarm(hearingId: Long)
+}
+
+@Dao
+interface CaseDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCase(caseEntity: CaseEntity): Long
+
+    @Query("SELECT * FROM cases WHERE caseId = :caseId")
+    suspend fun getCaseById(caseId: Long): CaseEntity?
+
+    @Query("SELECT c.*, cl.fullName AS clientName FROM cases c INNER JOIN clients cl ON c.clientId = cl.clientId ORDER BY c.updatedAt DESC")
+    fun observeAllCasesWithClients(): Flow<List<CaseWithClientInfo>>
+
+    suspend fun getFullCaseDossierText(caseId: Long): String {
+        val c = getCaseById(caseId) ?: return "ملف القضية غير موجود."
+        return "رقم القضية: ${c.caseNumber}/${c.registrationYear} | المحكمة: ${c.courtOrProsecution} | النوع: ${c.caseType} | الموضوع: ${c.subject} | المرحلة: ${c.litigationStage} | الخصوم: ${c.opponentsInfo}"
+    }
+}
+
+@Dao
+interface FinancialDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: FinancialTransactionEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertDocument(document: DocumentEntity): Long
+    @Query("SELECT * FROM financial_transactions ORDER BY transDate DESC")
+    fun observeAllTransactions(): Flow<List<FinancialTransactionEntity>>
+}
 
+@Dao
+interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertLibraryChunks(chunks: List<DocumentChunkEntity>): List<Long>
+    suspend fun insertChunk(chunk: DocumentChunkEntity)
 
-    @Query("SELECT * FROM cases ORDER BY year DESC, caseNumber")
-    fun observeCases(): Flow<List<CaseEntity>>
-
-    @Query("SELECT * FROM hearings WHERE isUpdated = 0 AND remindersDisabled = 0")
-    suspend fun getUnresolvedHearings(): List<HearingEntity>
-
-    @Query("SELECT COUNT(*) FROM cases WHERE status = :activeStatus")
-    fun observeActiveCaseCount(activeStatus: String = "ACTIVE"): Flow<Int>
-
-    @Query(
-        "SELECT * FROM document_chunks " +
-            "WHERE country = :country AND jurisdiction = :jurisdiction AND isVerified = 1"
-    )
-    suspend fun getVerifiedLibraryChunks(
-        country: String,
-        jurisdiction: String
-    ): List<DocumentChunkEntity>
+    @Query("SELECT * FROM library_chunks WHERE country = :country")
+    suspend fun getChunksByCountry(country: String): List<DocumentChunkEntity>
 }
 
 @Database(
@@ -185,55 +196,34 @@ interface SmartLawyerDao {
         DocumentChunkEntity::class
     ],
     version = 2,
-    exportSchema = true
+    exportSchema = false
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
-    abstract fun lawyerDao(): SmartLawyerDao
+    abstract fun clientDao(): ClientDao
+    abstract fun hearingDao(): HearingDao
+    abstract fun caseDao(): CaseDao
+    abstract fun financialDao(): FinancialDao
+    abstract fun libraryDao(): LibraryDao
 
     companion object {
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `document_chunks` (
-                        `chunkId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        `sourceName` TEXT NOT NULL,
-                        `sourceAsset` TEXT NOT NULL,
-                        `country` TEXT NOT NULL,
-                        `jurisdiction` TEXT NOT NULL,
-                        `articleNumber` TEXT NOT NULL,
-                        `claimedStatus` TEXT NOT NULL,
-                        `verificationStatus` TEXT NOT NULL,
-                        `isVerified` INTEGER NOT NULL,
-                        `pageNumber` INTEGER NOT NULL,
-                        `content` TEXT NOT NULL,
-                        `embeddingJson` TEXT
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
-                        "`index_document_chunks_sourceAsset_sourceName_articleNumber` " +
-                        "ON `document_chunks` (`sourceAsset`, `sourceName`, `articleNumber`)"
-                )
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS " +
-                        "`index_document_chunks_country_jurisdiction_isVerified` " +
-                        "ON `document_chunks` (`country`, `jurisdiction`, `isVerified`)"
-                )
-            }
-        }
+        @Volatile
+        private var INSTANCE: SmartLawyerDatabase? = null
 
-        fun create(context: Context, securityManager: SecurityAndBackupManager): SmartLawyerDatabase {
-            val passphrase = securityManager.getOrCreateDatabasePassphrase()
-            return Room.databaseBuilder(
-                context.applicationContext,
-                SmartLawyerDatabase::class.java,
-                "smart_lawyer_office.db"
-            )
-                .openHelperFactory(SupportFactory(passphrase))
-                .addMigrations(MIGRATION_1_2)
-                .build()
+        fun getInstance(context: Context): SmartLawyerDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val passphrase = SecurityAndBackupManager(context).getOrCreateDatabasePassphrase()
+                val factory = SupportFactory(passphrase)
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    SmartLawyerDatabase::class.java,
+                    "smart_lawyer_office.db"
+                )
+                    .openHelperFactory(factory)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
         }
     }
 }
