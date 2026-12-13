@@ -19,7 +19,7 @@ import com.smartlawyer.office.ui.screens.CasesAndClientsScreen
 import com.smartlawyer.office.ui.screens.DraftingScreen
 import com.smartlawyer.office.ui.screens.FinancialsScreen
 import com.smartlawyer.office.ui.screens.SmartLawyerDashboardScreen
-import com.smartlawyer.office.ui.viewmodel.DashboardUiState
+import com.smartlawyer.office.ui.DashboardUiState
 
 @Composable
 fun OfficeNavigation(
