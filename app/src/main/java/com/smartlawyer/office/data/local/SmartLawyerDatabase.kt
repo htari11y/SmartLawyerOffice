@@ -196,7 +196,7 @@ interface LibraryDao {
         DocumentChunkEntity::class
     ],
     version = 2,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
     abstract fun clientDao(): ClientDao

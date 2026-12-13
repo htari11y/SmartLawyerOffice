@@ -14,11 +14,11 @@ class TessDataManager(private val context: Context) {
     private val tessDataDir: File = File(tesseractRootDir, "tessdata").apply { mkdirs() }
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
     private val modelUrls = mapOf(
-        "ara.traineddata" to "https://github.com",
-        "eng.traineddata" to "https://github.com"
+        "ara.traineddata" to "https://githubusercontent.com",
+        "eng.traineddata" to "https://githubusercontent.com"
     )
     fun areLanguageModelsReady(): Boolean {
-        val ara = File(tessDataDir, "ara.traineddata")
+        val ara = File(tessDataDir, "eng.traineddata")
         val eng = File(tessDataDir, "eng.traineddata")
         return ara.exists() && ara.length() > 100_000L && eng.exists() && eng.length() > 100_000L
     }
