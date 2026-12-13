@@ -164,7 +164,7 @@ class MainActivity : FragmentActivity() {
                             },
                             onExportPdfAndPrint = { title, body ->
                                 val pdfFile = File(cacheDir, "$title.pdf")
-()
+val config = PrintPageConfig()
 docPrinter.renderLegalTextToPdf(title, body, config, pdfFile)
 docPrinter.printPdfDocument(title, pdfFile, config)
 },

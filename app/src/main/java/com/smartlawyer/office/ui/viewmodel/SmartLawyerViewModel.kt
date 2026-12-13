@@ -167,18 +167,26 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update {
                 it.copy(
                     overdueAlertsCount = uiHearings.count { h -> h.isOverdueMinutes },
+                    hearingsList = uiHearings
+                )
+            }
+        }
+    }
 
-Toast.makeText(this@MainActivity, "تم إنشاء النسخة المشفرة: ${destZip.name}", Toast.LENGTH_LONG).show()
-}
-},
-onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
-)
-}
-if (uiState.isLoading) {
-Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-}
-}
-}
-}
-}
+    fun generateLegalDocument(caseId: Long?, country: String, jurisdiction: String, docType: String, prompt: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = "جاري التحليل والصياغة عبر الذكاء الاصطناعي...") }
+            val (draft, sources) = realAssistant.generateGroundedDraft(caseId, country, jurisdiction, docType, prompt, _uiState.value.activeAiProvider)
+            val refs = sources.map { "${it.sourceTitle} - مادة (${it.articleNumber ?: "عام"})" }
+            _uiState.update { it.copy(isLoading = false, currentDraftText = draft, citedReferences = refs, statusMessage = "اكتملت الصياغة") }
+        }
+    }
+
+    fun handleToolbarAction(actionId: String) {
+        if (actionId == "REFRESH") refreshDashboardData()
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
 }
