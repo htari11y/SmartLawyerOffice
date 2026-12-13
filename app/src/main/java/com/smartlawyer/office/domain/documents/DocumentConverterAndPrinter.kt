@@ -51,7 +51,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
             y += 20f
         }
         pdf.finishPage(page)
-        FileOutputStream(outputPdf).use { pdf.write(it) }
+        FileOutputStream(outputPdf).use { pdf.writeTo(it) }
         pdf.close()
     }
 
