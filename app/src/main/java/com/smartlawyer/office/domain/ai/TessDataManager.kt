@@ -12,23 +12,16 @@ import java.util.concurrent.TimeUnit
 class TessDataManager(private val context: Context) {
     val tesseractRootDir: File = File(context.filesDir, "tesseract").apply { mkdirs() }
     private val tessDataDir: File = File(tesseractRootDir, "tessdata").apply { mkdirs() }
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .build()
-
+    private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
     private val modelUrls = mapOf(
-        "ara.traineddata" to "https://githubusercontent.com",
-        "eng.traineddata" to "https://githubusercontent.com"
+        "ara.traineddata" to "https://github.com",
+        "eng.traineddata" to "https://github.com"
     )
-
     fun areLanguageModelsReady(): Boolean {
         val ara = File(tessDataDir, "ara.traineddata")
         val eng = File(tessDataDir, "eng.traineddata")
         return ara.exists() && ara.length() > 100_000L && eng.exists() && eng.length() > 100_000L
     }
-
     suspend fun ensureLanguageModelsDownloaded(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             if (areLanguageModelsReady()) return@withContext Result.success(Unit)
@@ -38,15 +31,13 @@ class TessDataManager(private val context: Context) {
                 val tmp = File(tessDataDir, "$name.tmp")
                 client.newCall(Request.Builder().url(url).build()).execute().use { res ->
                     if (!res.isSuccessful) return@withContext Result.failure(Exception("HTTP ${res.code}"))
-                    val stream = res.body?.byteStream() ?: return@withContext Result.failure(Exception("Empty body"))
+                    val stream = res.body?.byteStream() ?: return@withContext Result.failure(Exception("Empty"))
                     FileOutputStream(tmp).use { out -> stream.copyTo(out) }
                 }
                 if (target.exists()) target.delete()
                 tmp.renameTo(target)
             }
             Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        } catch (e: Exception) { Result.failure(e) }
     }
 }
