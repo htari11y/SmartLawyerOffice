@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartlawyer.office.domain.alarm.LegalDeadlineEngine
 import com.smartlawyer.office.ui.components.SmartLawyerActionToolbar
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -64,25 +65,112 @@ fun HearingsAndDeadlinesScreen(
     }
 
     selectedHearingForUpdate?.let { item ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val outcomeRepo = remember { com.smartlawyer.office.data.repository.HearingOutcomeRepository(ctx) }
+        val scope = rememberCoroutineScope()
+        var status by remember { mutableStateOf(com.smartlawyer.office.data.local.HearingStatuses.HELD) }
         var decisionText by remember { mutableStateOf("") }
-        var category by remember { mutableStateOf("تأجيل") }
+        var nextDateText by remember { mutableStateOf("") }
+        var postponeReason by remember { mutableStateOf("") }
+        var validationError by remember { mutableStateOf<String?>(null) }
+        var isSaving by remember { mutableStateOf(false) }
+
+        val mentionsPostpone = decisionText.contains("تأجيل") || decisionText.contains("التأجيل")
+        val showPostponeFields = status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED || mentionsPostpone
 
         AlertDialog(
-            onDismissRequest = { selectedHearingForUpdate = null },
-            title = { Text("تحديث محضر الجلسة (${item.caseNumber})") },
+            onDismissRequest = { if (!isSaving) selectedHearingForUpdate = null },
+            title = { Text("تسجيل نتيجة الجلسة (${item.caseNumber})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("نوع القرار (تأجيل / حجز للحكم / تم النطق بالحكم)") }, singleLine = true)
-                    OutlinedTextField(value = decisionText, onValueChange = { decisionText = it }, label = { Text("ما جرى في الجلسة وقرار المحكمة") }, minLines = 3)
+                    Text("حالة الجلسة:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        com.smartlawyer.office.data.local.HearingStatuses.ALL.take(3).forEach { st ->
+                            FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st, fontSize = 11.sp) })
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        com.smartlawyer.office.data.local.HearingStatuses.ALL.drop(3).forEach { st ->
+                            FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st, fontSize = 11.sp) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = decisionText,
+                        onValueChange = { decisionText = it; validationError = null },
+                        label = { Text("المحضر والقرار") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (showPostponeFields) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = nextDateText,
+                                onValueChange = { nextDateText = it; validationError = null },
+                                label = { Text("الموعد القادم (YYYY-MM-DD)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(onClick = {
+                                val base = outcomeRepo.parseIsoDateOrNull(nextDateText) ?: LocalDate.now()
+                                android.app.DatePickerDialog(
+                                    ctx,
+                                    { _, y, m, d ->
+                                        nextDateText = LocalDate.of(y, m + 1, d).toString()
+                                        validationError = null
+                                    },
+                                    base.year,
+                                    base.monthValue - 1,
+                                    base.dayOfMonth
+                                ).show()
+                            }) { Text("اختيار") }
+                        }
+                        OutlinedTextField(
+                            value = postponeReason,
+                            onValueChange = { postponeReason = it },
+                            label = { Text("سبب التأجيل") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    validationError?.let { err ->
+                        Text(err, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    onUpdateMinutes(item.hearingId, decisionText, category)
-                    selectedHearingForUpdate = null
-                }) { Text("حفظ المحضر وإيقاف التنبيه") }
+                Button(
+                    enabled = !isSaving,
+                    onClick = {
+                        if (nextDateText.trim().isNotEmpty() && outcomeRepo.parseIsoDateOrNull(nextDateText) == null) {
+                            validationError = "تاريخ الموعد القادم غير صالح (استخدم YYYY-MM-DD)."
+                            return@Button
+                        }
+                        isSaving = true
+                        scope.launch {
+                            val res = outcomeRepo.saveHearingOutcome(
+                                com.smartlawyer.office.data.repository.HearingOutcomeInput(
+                                    hearingId = item.hearingId,
+                                    status = status,
+                                    decisionAndMinutes = decisionText,
+                                    nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
+                                    postponementReason = if (showPostponeFields) postponeReason else ""
+                                )
+                            )
+                            isSaving = false
+                            if (res.isSuccess) {
+                                android.widget.Toast.makeText(ctx, "تم حفظ نتيجة الجلسة بنجاح", android.widget.Toast.LENGTH_SHORT).show()
+                                onUpdateMinutes(item.hearingId, decisionText, status)
+                                selectedHearingForUpdate = null
+                            } else {
+                                validationError = res.exceptionOrNull()?.message ?: "تعذّر حفظ نتيجة الجلسة."
+                            }
+                        }
+                    }
+                ) { Text(if (isSaving) "جاري الحفظ..." else "حفظ النتيجة") }
             },
-            dismissButton = { OutlinedButton(onClick = { selectedHearingForUpdate = null }) { Text("إلغاء") } }
+            dismissButton = {
+                OutlinedButton(enabled = !isSaving, onClick = { selectedHearingForUpdate = null }) { Text("إلغاء") }
+            }
         )
     }
 

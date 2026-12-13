@@ -83,7 +83,10 @@ data class HearingEntity(
     val attendingLawyer: String,
     val notes: String?,
     val isMinutesUpdated: Boolean = false,
-    val isAlarmDismissed: Boolean = false
+    val isAlarmDismissed: Boolean = false,
+    val postponementReason: String? = null,
+    val resultRecordedAt: Long? = null,
+    val previousHearingId: Long? = null
 )
 
 @Entity(
@@ -201,6 +204,27 @@ interface HearingDao {
 
     @Query("UPDATE hearings SET isAlarmDismissed = 1 WHERE hearingId = :hearingId")
     suspend fun dismissHearingAlarm(hearingId: Long)
+
+    @Query("SELECT * FROM hearings WHERE caseId = :caseId ORDER BY hearingDate DESC, hearingId DESC")
+    fun observeCaseHearingsHistory(caseId: Long): Flow<List<HearingEntity>>
+
+    @Query("SELECT * FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة') ORDER BY hearingDate ASC")
+    fun observeUpcomingHearings(): Flow<List<HearingEntity>>
+
+    @Query("SELECT COUNT(*) FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة')")
+    fun observeUpcomingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM hearings WHERE decisionCategory = 'تأجلت'")
+    fun observePostponedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM hearings WHERE decisionCategory = 'انعقدت'")
+    fun observeHeldCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertHearingAuditLog(log: HearingAuditLogEntity)
+
+    @Query("SELECT * FROM hearing_audit_logs WHERE hearingId = :hearingId ORDER BY changedAt DESC")
+    fun observeHearingAuditLogs(hearingId: Long): Flow<List<HearingAuditLogEntity>>
 }
 
 @Dao
@@ -246,9 +270,10 @@ interface LibraryDao {
         FinancialTransactionEntity::class,
         DocumentEntity::class,
         DocumentChunkEntity::class,
-        ClientAuditLogEntity::class
+        ClientAuditLogEntity::class,
+        HearingAuditLogEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
@@ -272,7 +297,7 @@ abstract class SmartLawyerDatabase : RoomDatabase() {
                     "smart_lawyer_office.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance

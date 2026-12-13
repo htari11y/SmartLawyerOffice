@@ -32,7 +32,23 @@ class HearingAlarmScheduler(private val context: Context) {
             putExtra("HEARING_ID", hearingId)
         }
         val pi = PendingIntent.getBroadcast(context, hearingId.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        alarmManager.cancel(pi)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+    }
+
+    fun cancelAlert(hearingId: Long) {
+        val intent = Intent(context, HearingAlertReceiver::class.java).apply {
+            action = "com.smartlawyer.office.ACTION_CHECK_HEARING_MINUTES"
+            putExtra("HEARING_ID", hearingId)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            hearingId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+        pi.cancel()
     }
 }
 
