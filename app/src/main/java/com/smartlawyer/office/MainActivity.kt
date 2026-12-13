@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -107,14 +108,54 @@ class MainActivity : FragmentActivity() {
                             onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
                             onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
                         )
-                        "CASES" -> CasesAndClientsScreen(
-                            cases = liveCases,
-                            onAddNewCase = { num, yr, client, court, judge, subj ->
-                                viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
-                            },
-                            onSelectCase = { currentRoute = "HEARINGS" },
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
-                        )
+                        "CASES" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+                            androidx.compose.material3.Button(
+                                onClick = { currentRoute = "CLIENTS" },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("إدارة بيانات الموكلين (التسجيل والبحث والأرشفة)")
+                            }
+                            CasesAndClientsScreen(
+                                cases = liveCases,
+                                onAddNewCase = { num, yr, client, court, judge, subj ->
+                                    viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
+                                },
+                                onSelectCase = { currentRoute = "HEARINGS" },
+                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                            )
+                        }
+                        "CLIENTS" -> {
+                            val clientOps = remember { com.smartlawyer.office.data.repository.ClientRepositoryOps(this@MainActivity) }
+                            var clientQuery by remember { mutableStateOf("") }
+                            var selectedClient by remember { mutableStateOf<com.smartlawyer.office.data.local.ClientEntity?>(null) }
+                            val clients by remember(clientQuery) { clientOps.observeClients(clientQuery, includeArchived = true) }.collectAsState(initial = emptyList())
+                            val cCases by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeClientCases(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            val cCounts by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeCaseCounts(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            val cLogs by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeAuditLogs(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            ClientsManagementScreen(
+                                clients = clients,
+                                searchQuery = clientQuery,
+                                selectedClient = selectedClient,
+                                clientCases = cCases,
+                                caseCounts = cCounts,
+                                auditLogs = cLogs,
+                                onSearchChange = { clientQuery = it },
+                                onSelectClient = { selectedClient = it },
+                                onSaveNew = { draft -> lifecycleScope.launch { clientOps.registerClient(draft) } },
+                                onSaveEdit = { id, draft -> lifecycleScope.launch { clientOps.updateClientWithHistory(id, draft) } },
+                                onArchive = { id -> lifecycleScope.launch { clientOps.archiveClient(id) } },
+                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "CASES" else viewModel.handleToolbarAction(action) }
+                            )
+                        }
                         "HEARINGS" -> HearingsAndDeadlinesScreen(
                             hearings = uiState.hearingsList,
                             onScheduleHearing = { cId, cNum, cl, dMs, t, law ->

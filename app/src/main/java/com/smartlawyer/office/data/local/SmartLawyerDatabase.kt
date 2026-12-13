@@ -9,12 +9,29 @@ import net.sqlcipher.database.SupportFactory
 @Entity(tableName = "clients")
 data class ClientEntity(
     @PrimaryKey(autoGenerate = true) val clientId: Long = 0,
+    val serialNumber: Long = 0,
     val fullName: String,
-    val nationalId: String?,
-    val phone: String,
-    val address: String?,
-    val clientRole: String,
-    val archiveFolderPath: String,
+    val clientType: String = ClientTypes.NATURAL,
+    val nationality: String? = null,
+    val idType: String? = null,
+    val nationalId: String? = null,
+    val professionOrRole: String? = null,
+    val phone: String = "",
+    val secondaryPhone: String? = null,
+    val email: String? = null,
+    val address: String? = null,
+    val companyName: String? = null,
+    val legalRepresentativeName: String? = null,
+    val legalRepresentativeRole: String? = null,
+    val legalRepresentativeContact: String? = null,
+    val powerOfAttorneyNumber: String? = null,
+    val powerOfAttorneyDate: String? = null,
+    val powerOfAttorneyIssuer: String? = null,
+    val powerOfAttorneyNotes: String? = null,
+    val isArchived: Boolean = false,
+    val archivedAt: Long? = null,
+    val clientRole: String = "موكل",
+    val archiveFolderPath: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -127,13 +144,48 @@ data class CaseWithClientInfo(
     val clientName: String
 )
 
+data class ClientCaseStatusCount(
+    val status: String,
+    val total: Int
+)
+
 @Dao
 interface ClientDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertClient(client: ClientEntity): Long
 
-    @Query("SELECT * FROM clients WHERE fullName = :name LIMIT 1")
+    @Update
+    suspend fun updateClient(client: ClientEntity)
+
+    @Query("SELECT COALESCE(MAX(serialNumber), 0) + 1 FROM clients")
+    suspend fun nextSerialNumber(): Long
+
+    @Query("SELECT * FROM clients WHERE clientId = :id LIMIT 1")
+    suspend fun getClientById(id: Long): ClientEntity?
+
+    @Query("SELECT * FROM clients WHERE fullName = :name AND isArchived = 0 LIMIT 1")
     suspend fun findClientByName(name: String): ClientEntity?
+
+    @Query("SELECT * FROM clients WHERE isArchived = :includeArchived OR isArchived = 0 ORDER BY serialNumber DESC")
+    fun observeClients(includeArchived: Boolean = false): Flow<List<ClientEntity>>
+
+    @Query("SELECT * FROM clients WHERE (:includeArchived = 1 OR isArchived = 0) AND (fullName LIKE '%' || :q || '%' OR CAST(serialNumber AS TEXT) = :q OR phone LIKE '%' || :q || '%' OR IFNULL(secondaryPhone, '') LIKE '%' || :q || '%' OR IFNULL(nationalId, '') LIKE '%' || :q || '%') ORDER BY serialNumber DESC")
+    fun searchClients(q: String, includeArchived: Boolean = false): Flow<List<ClientEntity>>
+
+    @Query("UPDATE clients SET isArchived = 1, archivedAt = :archivedAt WHERE clientId = :clientId")
+    suspend fun archiveClientLogically(clientId: Long, archivedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM cases WHERE clientId = :clientId ORDER BY updatedAt DESC")
+    fun observeCasesForClient(clientId: Long): Flow<List<CaseEntity>>
+
+    @Query("SELECT status, COUNT(*) AS total FROM cases WHERE clientId = :clientId GROUP BY status")
+    fun observeCaseStatusCountsForClient(clientId: Long): Flow<List<ClientCaseStatusCount>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAuditLog(log: ClientAuditLogEntity)
+
+    @Query("SELECT * FROM client_audit_logs WHERE clientId = :clientId ORDER BY changedAt DESC")
+    fun observeAuditLogs(clientId: Long): Flow<List<ClientAuditLogEntity>>
 }
 
 @Dao
@@ -193,9 +245,10 @@ interface LibraryDao {
         HearingEntity::class,
         FinancialTransactionEntity::class,
         DocumentEntity::class,
-        DocumentChunkEntity::class
+        DocumentChunkEntity::class,
+        ClientAuditLogEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
@@ -219,7 +272,7 @@ abstract class SmartLawyerDatabase : RoomDatabase() {
                     "smart_lawyer_office.db"
                 )
                     .openHelperFactory(factory)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance
