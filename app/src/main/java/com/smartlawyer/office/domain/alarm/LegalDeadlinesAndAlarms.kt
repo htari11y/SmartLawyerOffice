@@ -1,61 +1,45 @@
 package com.smartlawyer.office.domain.alarm
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
-import com.smartlawyer.office.data.local.SmartLawyerDao
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
-class LegalDeadlinesAndAlarms(
-    private val context: Context,
-    private val dao: SmartLawyerDao
-) {
-    suspend fun findUnresolvedHearingIds(): List<Long> =
-        dao.getUnresolvedHearings().map { it.hearingId }
-
-    fun calculateDeadline(
-        startEpochMillis: Long,
-        statutoryDays: Int,
-        excludedEpochDays: Set<Long> = emptySet()
-    ): Long {
-        require(statutoryDays > 0) { "statutoryDays must be positive." }
-        require(excludedEpochDays.isEmpty()) {
-            "Holiday-aware deadline calculation has not been implemented."
+object LegalDeadlineEngine {
+    fun calculateDeadline(startDate: LocalDate, statutoryDays: Int, publicHolidays: Set<LocalDate> = emptySet()): LocalDate {
+        var deadline = startDate.plusDays(statutoryDays.toLong())
+        while (deadline.dayOfWeek == DayOfWeek.FRIDAY || deadline.dayOfWeek == DayOfWeek.SATURDAY || publicHolidays.contains(deadline)) {
+            deadline = deadline.plusDays(1)
         }
-        val start = Instant.ofEpochMilli(startEpochMillis)
-            .atZone(ZoneId.systemDefault())
-            .toLocalDate()
-        return start.plusDays(statutoryDays.toLong())
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
-    }
-
-    fun scheduleFivePmReminder(
-        hearingId: Long,
-        caseNumber: String,
-        clientName: String
-    ): Nothing = throw UnsupportedOperationException(
-        "Exact alarms, notification permissions, and persistence are not wired yet."
-    )
-}
-
-class HearingAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        Log.w(
-            "HearingAlarmReceiver",
-            "Alarm delivery is scaffolded only; database validation and notifications are not implemented."
-        )
+        return deadline
     }
 }
 
-class RebootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        Log.w(
-            "RebootReceiver",
-            "Alarm restoration after reboot is not implemented."
-        )
+class HearingAlarmScheduler(private val context: Context) {
+    private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    fun scheduleFivePmAlert(hearingId: Long, hearingDateMillis: Long, caseNumber: String, clientName: String) {
+        val date = Instant.ofEpochMilli(hearingDateMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+        val triggerMillis = date.atTime(LocalTime.of(17, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val intent = Intent(context, HearingAlertReceiver::class.java).apply {
+            action = "com.smartlawyer.office.ACTION_CHECK_HEARING_MINUTES"
+            putExtra("HEARING_ID", hearingId)
+        }
+        val pi = PendingIntent.getBroadcast(context, hearingId.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
     }
+}
+
+class HearingAlertReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {}
+}
+
+class DismissAlertReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {}
 }

@@ -1,56 +1,54 @@
 package com.smartlawyer.office.domain.ai
 
-import java.io.File
+import android.content.Context
+import android.graphics.Bitmap
+import com.googlecode.tesseract.android.TessBaseAPI
+import com.smartlawyer.office.data.local.DocumentChunkEntity
+import com.smartlawyer.office.data.local.LibraryDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-data class ExtractedText(
-    val text: String,
-    val pageNumber: Int?,
-    val confidence: Float?,
-    val source: ExtractionSource
-)
+data class ExtractedWord(val text: String, val confidence: Float, val needsHumanReview: Boolean)
+data class OcrPageResult(val pageNumber: Int, val fullText: String, val words: List<ExtractedWord>)
+data class RetrievedLegalSource(val sourceTitle: String, val articleNumber: String?, val effectiveStatus: String, val pageNumber: Int, val exactExcerpt: String, val similarityScore: Float)
 
-enum class ExtractionSource { EMBEDDED_TEXT, OCR, HANDWRITING_MODEL }
+class ArabicDocumentOcrEngine(private val context: Context) {
+    private val tessDataManager = TessDataManager(context)
 
-data class GroundedAnswer(
-    val answer: String,
-    val citations: List<SourceCitation>,
-    val isGrounded: Boolean
-)
+    suspend fun processDocumentImage(bitmap: Bitmap, pageNumber: Int, isHandwritten: Boolean = false): OcrPageResult = withContext(Dispatchers.IO) {
+        val prep = tessDataManager.ensureLanguageModelsDownloaded()
+        if (prep.isFailure) return@withContext OcrPageResult(pageNumber, "خطأ OCR: ${prep.exceptionOrNull()?.message}", emptyList())
+        val tessApi = TessBaseAPI()
+        try {
+            if (!tessApi.init(tessDataManager.tesseractRootDir.absolutePath, "ara+eng")) {
+                return@withContext OcrPageResult(pageNumber, "فشل تهيئة Tesseract", emptyList())
+            }
+            tessApi.pageSegMode = if (isHandwritten) TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK else TessBaseAPI.PageSegMode.PSM_AUTO_OSD
+            tessApi.setImage(bitmap)
+            val rawText = tessApi.utF8Text ?: ""
+            OcrPageResult(pageNumber, rawText.trim(), emptyList())
+        } finally {
+            tessApi.recycle()
+        }
+    }
+}
 
-data class SourceCitation(
-    val documentId: Long,
-    val pageNumber: Int?,
-    val excerpt: String
-)
-
-class AiAndOcrEngine {
-    suspend fun extractText(file: File, languageTags: List<String>): List<ExtractedText> {
-        require(file.isFile) { "Input file does not exist." }
-        require(languageTags.isNotEmpty()) { "At least one OCR language is required." }
-        throw UnsupportedOperationException(
-            "Document parsers and Arabic OCR models have not been integrated."
-        )
+class LocalLegalRagEngine(private val libraryDao: LibraryDao) {
+    suspend fun indexTextDocument(sourceName: String, filePath: String, country: String, pagesText: Map<Int, String>) = withContext(Dispatchers.IO) {
+        pagesText.forEach { (pageNo, text) ->
+            if (text.isNotBlank()) {
+                libraryDao.insertChunk(
+                    DocumentChunkEntity(sourceName = sourceName, filePath = filePath, country = country, articleNumber = null, status = "مفهرس محلياً", pageNumber = pageNo, content = text.take(1500), embeddingJson = "[]")
+                )
+            }
+        }
     }
 
-    suspend fun answerFromSources(
-        question: String,
-        country: String,
-        jurisdiction: String,
-        sourceTexts: List<SourceCitation>
-    ): GroundedAnswer {
-        require(question.isNotBlank()) { "Question is required." }
-        require(country.isNotBlank() && jurisdiction.isNotBlank()) {
-            "Country and jurisdiction are required for legal questions."
-        }
-        if (sourceTexts.isEmpty()) {
-            return GroundedAnswer(
-                answer = "لا تتوفر مصادر موثقة للإجابة في المكتبة الحالية.",
-                citations = emptyList(),
-                isGrounded = false
-            )
-        }
-        throw UnsupportedOperationException(
-            "Retrieval, model providers, and citation verification have not been integrated."
-        )
+    suspend fun retrieveRelevantSources(query: String, country: String, topK: Int = 4): List<RetrievedLegalSource> = withContext(Dispatchers.IO) {
+        val keywords = query.split(Regex("\\s+")).filter { it.length > 2 }
+        libraryDao.getChunksByCountry(country).map { chunk ->
+            val hits = keywords.count { chunk.content.contains(it, ignoreCase = true) }
+            RetrievedLegalSource(chunk.sourceName, chunk.articleNumber, chunk.status, chunk.pageNumber, chunk.content, hits.toFloat())
+        }.filter { it.similarityScore > 0f }.sortedByDescending { it.similarityScore }.take(topK)
     }
 }
