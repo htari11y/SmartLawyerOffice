@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun HearingsAndDeadlinesScreen(
+    cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
     onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String) -> Unit,
     onUpdateMinutes: (hearingId: Long, decision: String, category: String) -> Unit,
@@ -36,31 +37,131 @@ fun HearingsAndDeadlinesScreen(
     }
 
     if (showAddHearing) {
-        var caseNum by remember { mutableStateOf("") }
-        var clientName by remember { mutableStateOf("") }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var expandedCases by remember { mutableStateOf(false) }
+        var selectedCase by remember { mutableStateOf<CaseUiItem?>(null) }
+        var dateMillis by remember {
+            mutableStateOf(
+                java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            )
+        }
         var timeStr by remember { mutableStateOf("09:00 ص") }
         var lawyerStr by remember { mutableStateOf("المحامي الأصيل") }
+
+        val dateLabel = remember(dateMillis) {
+            java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar"))
+                .format(java.util.Date(dateMillis))
+        }
 
         AlertDialog(
             onDismissRequest = { showAddHearing = false },
             title = { Text("جدولة جلسة جديدة وتفعيل منبه 5:00 م") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = caseNum, onValueChange = { caseNum = it }, label = { Text("رقم القضية") }, singleLine = true)
-                    OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("اسم الموكل") }, singleLine = true)
-                    OutlinedTextField(value = timeStr, onValueChange = { timeStr = it }, label = { Text("وقت الجلسة") }, singleLine = true)
-                    OutlinedTextField(value = lawyerStr, onValueChange = { lawyerStr = it }, label = { Text("المحامي الحاضر") }, singleLine = true)
+                    Text("القضية", fontWeight = FontWeight.Bold)
+
+                    Box {
+                        OutlinedButton(
+                            onClick = { expandedCases = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                selectedCase?.let {
+                                    "${it.caseNumber} / ${it.year} — ${it.clientName}"
+                                } ?: "اختر القضية من السجل"
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = expandedCases,
+                            onDismissRequest = { expandedCases = false }
+                        ) {
+                            cases.forEach { item ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("${item.caseNumber} / ${item.year} — ${item.clientName}")
+                                    },
+                                    onClick = {
+                                        selectedCase = item
+                                        expandedCases = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (cases.isEmpty()) {
+                        Text("لا توجد قضايا مسجلة للاختيار.")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val cal = java.util.Calendar.getInstance().apply {
+                                timeInMillis = dateMillis
+                            }
+                            android.app.DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    dateMillis = java.util.Calendar.getInstance().apply {
+                                        set(year, month, day, 0, 0, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.timeInMillis
+                                },
+                                cal.get(java.util.Calendar.YEAR),
+                                cal.get(java.util.Calendar.MONTH),
+                                cal.get(java.util.Calendar.DAY_OF_MONTH)
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("تاريخ الجلسة: $dateLabel")
+                    }
+
+                    OutlinedTextField(
+                        value = timeStr,
+                        onValueChange = { timeStr = it },
+                        label = { Text("وقت الجلسة") },
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = lawyerStr,
+                        onValueChange = { lawyerStr = it },
+                        label = { Text("المحامي الحاضر") },
+                        singleLine = true
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    if (caseNum.isNotBlank() && clientName.isNotBlank()) {
-                        onScheduleHearing(1L, caseNum, clientName, System.currentTimeMillis(), timeStr, lawyerStr)
-                        showAddHearing = false
+                Button(
+                    enabled = selectedCase != null && timeStr.isNotBlank(),
+                    onClick = {
+                        selectedCase?.let { item ->
+                            onScheduleHearing(
+                                item.caseId,
+                                item.caseNumber,
+                                item.clientName,
+                                dateMillis,
+                                timeStr,
+                                lawyerStr
+                            )
+                            showAddHearing = false
+                        }
                     }
-                }) { Text("حفظ وجدولة المنبه") }
+                ) {
+                    Text("حفظ وجدولة المنبه")
+                }
             },
-            dismissButton = { OutlinedButton(onClick = { showAddHearing = false }) { Text("إلغاء") } }
+            dismissButton = {
+                OutlinedButton(onClick = { showAddHearing = false }) {
+                    Text("إلغاء")
+                }
+            }
         )
     }
 

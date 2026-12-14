@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
@@ -114,7 +115,8 @@ fun SmartLawyerDashboardScreen(
     val menuItems = remember {
         listOf(
             DashboardMenuItem("DASHBOARD", "لوحة التحكم الرئيسية", Icons.Default.Dashboard),
-            DashboardMenuItem("CASES", "إدارة القضايا والموكلين", Icons.Default.Gavel),
+            DashboardMenuItem("CLIENTS", "الموكلون (سجل الموكلين)", Icons.Default.People),
+            DashboardMenuItem("CASES", "القضايا (سجل القضايا)", Icons.Default.Gavel),
             DashboardMenuItem("HEARINGS", "الجلسات والتقويم الذكي", Icons.Default.Event),
             DashboardMenuItem(
                 "FINANCIALS", "الإدارة المالية والأتعاب",
@@ -292,6 +294,31 @@ fun SmartLawyerDashboardScreen(
                                 onSearch = { onGlobalSearch(globalSearchQuery.trim()) }
                             )
                         )
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            androidx.compose.material3.Button(
+                                onClick = { onNavigateToSection("CLIENTS") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("الموكلون", fontWeight = FontWeight.Bold)
+                            }
+                            androidx.compose.material3.Button(
+                                onClick = { onNavigateToSection("CASES") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("القضايا", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

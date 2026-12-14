@@ -126,7 +126,7 @@ fun CasesAndClientsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "سجل القضايا والموكلين",
+                text = "سجل القضايا",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary

@@ -50,6 +50,7 @@ class MainActivity : FragmentActivity() {
             SmartLawyerTheme {
                 var isAuthenticated by remember { mutableStateOf(false) }
                 var currentRoute by remember { mutableStateOf("DASHBOARD") }
+                var selectedCaseNumberFilter by remember { mutableStateOf<String?>(null) }
                 var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
 
                 val uiState by viewModel.uiState.collectAsState()
@@ -108,22 +109,17 @@ class MainActivity : FragmentActivity() {
                             onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
                             onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
                         )
-                        "CASES" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-                            androidx.compose.material3.Button(
-                                onClick = { currentRoute = "CLIENTS" },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("إدارة بيانات الموكلين (التسجيل والبحث والأرشفة)")
-                            }
-                            CasesAndClientsScreen(
-                                cases = liveCases,
-                                onAddNewCase = { num, yr, client, court, judge, subj ->
-                                    viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
-                                },
-                                onSelectCase = { currentRoute = "HEARINGS" },
-                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
-                            )
-                        }
+                        "CASES" -> CasesAndClientsScreen(
+                            cases = liveCases,
+                            onAddNewCase = { num, yr, client, court, judge, subj ->
+                                viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
+                            },
+                            onSelectCase = { caseId ->
+                                selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
+                                currentRoute = "HEARINGS"
+                            },
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                        )
                         "CLIENTS" -> {
                             val clientOps = remember { com.smartlawyer.office.data.repository.ClientRepositoryOps(this@MainActivity) }
                             var clientQuery by remember { mutableStateOf("") }
@@ -153,19 +149,50 @@ class MainActivity : FragmentActivity() {
                                 onSaveNew = { draft -> lifecycleScope.launch { clientOps.registerClient(draft) } },
                                 onSaveEdit = { id, draft -> lifecycleScope.launch { clientOps.updateClientWithHistory(id, draft) } },
                                 onArchive = { id -> lifecycleScope.launch { clientOps.archiveClient(id) } },
-                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "CASES" else viewModel.handleToolbarAction(action) }
+                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
                             )
                         }
-                        "HEARINGS" -> HearingsAndDeadlinesScreen(
-                            hearings = uiState.hearingsList,
-                            onScheduleHearing = { cId, cNum, cl, dMs, t, law ->
-                                viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law)
-                            },
-                            onUpdateMinutes = { hId, dec, cat ->
-                                viewModel.updateRealHearingMinutes(hId, dec, cat)
-                            },
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
-                        )
+                        "HEARINGS" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+                            val filteredHearings = remember(uiState.hearingsList, selectedCaseNumberFilter) {
+                                val f = selectedCaseNumberFilter
+                                if (f.isNullOrBlank()) uiState.hearingsList
+                                else uiState.hearingsList.filter { it.caseNumber == f }
+                            }
+                            if (!selectedCaseNumberFilter.isNullOrBlank()) {
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("جلسات القضية رقم: $selectedCaseNumberFilter", fontWeight = FontWeight.Bold)
+                                    androidx.compose.material3.TextButton(onClick = { selectedCaseNumberFilter = null }) {
+                                        Text("عرض كل الجلسات")
+                                    }
+                                }
+                            }
+                            HearingsAndDeadlinesScreen(
+                                cases = liveCases,
+                                hearings = filteredHearings,
+                                onScheduleHearing = { cId, cNum, cl, dMs, t, law ->
+                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law)
+                                },
+                                onUpdateMinutes = { hId, dec, cat ->
+                                    viewModel.updateRealHearingMinutes(hId, dec, cat)
+                                },
+                                onToolbarAction = { action ->
+                                    if (action == "BACK") {
+                                        if (!selectedCaseNumberFilter.isNullOrBlank()) {
+                                            selectedCaseNumberFilter = null
+                                            currentRoute = "CASES"
+} else {
+currentRoute = "DASHBOARD"
+}
+} else {
+viewModel.handleToolbarAction(action)
+}
+}
+)
+}
                         "FINANCIALS" -> FinancialsScreen(
                             totalAgreed = totalCollected,
                             totalCollected = totalCollected,
