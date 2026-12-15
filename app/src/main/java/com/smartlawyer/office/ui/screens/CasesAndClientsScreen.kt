@@ -308,7 +308,9 @@ private fun AddCaseDialog(
     var caseNumber by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("2026") }
     var clientName by remember { mutableStateOf("") }
+    var selectedClientPhone by remember { mutableStateOf("") }
     var clientDropdownExpanded by remember { mutableStateOf(false) }
+    val dialogContext = androidx.compose.ui.platform.LocalContext.current
     var courtName by remember { mutableStateOf("") }
         var opponentsInfo by remember { mutableStateOf("") }
 var judgeName by remember { mutableStateOf("") }
@@ -365,10 +367,35 @@ var judgeName by remember { mutableStateOf("") }
                                     text = { Text(c.fullName) },
                                     onClick = {
                                         clientName = c.fullName
+                                        selectedClientPhone = c.phone
                                         clientDropdownExpanded = false
                                     }
                                 )
                             }
+                        }
+                    }
+                }
+                if (selectedClientPhone.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
+                            intent.data = android.net.Uri.parse("tel:${selectedClientPhone.trim()}")
+                            dialogContext.startActivity(intent)
+                        }, modifier = Modifier.weight(1f)) {
+                            Text("📞 اتصال")
+                        }
+                        OutlinedButton(onClick = {
+                            val digits = selectedClientPhone.filter { it.isDigit() }
+                            val intl = when {
+                                digits.startsWith("967") -> digits
+                                digits.startsWith("0") -> "967" + digits.drop(1)
+                                else -> "967" + digits
+                            }
+                            val wa = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            wa.data = android.net.Uri.parse("https://wa.me/$intl")
+                            dialogContext.startActivity(wa)
+                        }, modifier = Modifier.weight(1f)) {
+                            Text("💬 واتساب")
                         }
                     }
                 }

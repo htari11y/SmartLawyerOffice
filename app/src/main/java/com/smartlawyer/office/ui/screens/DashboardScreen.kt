@@ -449,8 +449,10 @@ fun StatSummaryCard(
 fun HearingAlertCard(
     hearing: UpcomingHearingUiModel,
     onUpdateClick: () -> Unit,
-    onAttachClick: () -> Unit = {}
+    onAttachClick: () -> Unit = {},
+    clientPhone: String = ""
 ) {
+    val cardContext = androidx.compose.ui.platform.LocalContext.current
     val borderColor = if (hearing.isOverdueMinutes) {
         Color(0xFFC53030)
     } else {
@@ -507,6 +509,19 @@ fun HearingAlertCard(
                         fontSize = 12.sp,
                         maxLines = 1
                     )
+                }
+                if (clientPhone.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Button(
+                        onClick = {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
+                            intent.data = android.net.Uri.parse("tel:${clientPhone.trim()}")
+                            cardContext.startActivity(intent)
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text("📞", fontSize = 14.sp)
+                    }
                 }
                 Button(
                     onClick = onAttachClick,

@@ -241,6 +241,7 @@ class MainActivity : FragmentActivity() {
                             HearingsAndDeadlinesScreen(
                                 cases = liveCases,
                                 hearings = filteredHearings,
+                                clients = liveClients,
                                 onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder, court, circuit ->
                                     viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder, court, circuit)
                                 },

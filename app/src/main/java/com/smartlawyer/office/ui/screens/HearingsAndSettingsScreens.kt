@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 fun HearingsAndDeadlinesScreen(
     cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
+    clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
     onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) -> Unit,
     onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
     onToolbarAction: (String) -> Unit,
@@ -585,13 +586,15 @@ fun HearingsAndDeadlinesScreen(
                         selectedHearingIds = selectedHearingIds + item.hearingId
                     }
                 )) {
+                    val clientPhone = clients.firstOrNull { it.fullName == item.clientName }?.phone ?: ""
                     HearingAlertCard(
                         hearing = item,
                         onUpdateClick = { selectedHearingForUpdate = item },
                         onAttachClick = {
                             attachmentTarget = item
                             attachmentPicker.launch(arrayOf("*/*"))
-                        }
+                        },
+                        clientPhone = clientPhone
                     )
                     if (item.hearingId in selectedHearingIds) {
                         Text("✓", modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(10.dp), color = MaterialTheme.colorScheme.primary)

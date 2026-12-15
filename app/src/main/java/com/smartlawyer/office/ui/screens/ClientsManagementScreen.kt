@@ -66,10 +66,31 @@ fun ClientsManagementScreen(
                 }
             }
             items(clients, key = { it.clientId }) { c ->
+                val cardContext = androidx.compose.ui.platform.LocalContext.current
                 Card(modifier = Modifier.fillMaxWidth().clickable { onSelectClient(c) }) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text("#${c.serialNumber} • ${c.fullName}", fontWeight = FontWeight.Bold)
-                        Text("${c.clientType}${if (c.isArchived) " • مؤرشف" else ""}${if (c.phone.isNotBlank()) " • ${c.phone}" else ""}", fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${c.clientType}${if (c.isArchived) " • مؤرشف" else ""}${if (c.phone.isNotBlank()) " • ${c.phone}" else ""}", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            if (c.phone.isNotBlank()) {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
+                                    intent.data = android.net.Uri.parse("tel:${c.phone.trim()}")
+                                    cardContext.startActivity(intent)
+                                }) { Text("📞", fontSize = 14.sp) }
+                                androidx.compose.material3.TextButton(onClick = {
+                                    val digits = c.phone.filter { it.isDigit() }
+                                    val intl = when {
+                                        digits.startsWith("967") -> digits
+                                        digits.startsWith("0") -> "967" + digits.drop(1)
+                                        else -> "967" + digits
+                                    }
+                                    val wa = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                    wa.data = android.net.Uri.parse("https://wa.me/$intl")
+                                    cardContext.startActivity(wa)
+                                }) { Text("💬", fontSize = 14.sp) }
+                            }
+                        }
                     }
                 }
             }
