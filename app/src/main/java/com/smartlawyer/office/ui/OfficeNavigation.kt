@@ -57,7 +57,7 @@ fun OfficeNavigation(
 
         "CASES" -> CasesAndClientsScreen(
             cases = emptyList(),
-            onAddNewCase = { _, _, _, _, _, _ ->
+            onAddNewCase = { _, _, _, _, _, _, _ ->
                 Log.w(TAG, "Case creation is not connected to the repository yet.")
             },
             onSelectCase = { caseId ->
