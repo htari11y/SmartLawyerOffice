@@ -155,7 +155,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
             var maxH = 0f
             for (c in cells) {
                 val lay = layoutCell(c, paint, colWidth - cellPadding * 2)
-                if (lay.height > maxH) maxH = lay.height
+                if (lay.height > maxH) maxH = lay.height.toFloat()
             }
             return maxH + cellPadding * 2
         }
