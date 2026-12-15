@@ -144,7 +144,12 @@ data class DocumentChunkEntity(
 data class HearingWithCaseAndClient(
     @Embedded val hearing: HearingEntity,
     val caseNumber: String,
-    val clientName: String
+    val registrationYear: Int,
+    val clientName: String,
+    val caseCourt: String,
+    val opponentsInfo: String,
+    val clientId: Long,
+    val attachmentCount: Int
 )
 
 data class CaseWithClientInfo(
@@ -201,11 +206,23 @@ interface HearingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHearing(hearing: HearingEntity): Long
 
-    @Query("SELECT h.*, c.caseNumber, cl.fullName AS clientName FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.hearingId = :hearingId")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.hearingId = :hearingId")
     suspend fun getHearingWithCaseAndClient(hearingId: Long): HearingWithCaseAndClient?
 
-    @Query("SELECT h.*, c.caseNumber, cl.fullName AS clientName FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.isMinutesUpdated = 0 AND h.isAlarmDismissed = 0 AND h.decisionCategory != 'تم النطق بالحكم'")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.isMinutesUpdated = 0 AND h.isAlarmDismissed = 0 AND h.decisionCategory IN ('قادمة', 'مجدولة') ORDER BY h.hearingDate ASC")
     suspend fun getUnupdatedActiveHearings(): List<HearingWithCaseAndClient>
+
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId ORDER BY h.hearingDate DESC, h.hearingId DESC")
+    fun observeAllHearings(): Flow<List<HearingWithCaseAndClient>>
+
+    @Query("SELECT * FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة') AND reminderAt IS NOT NULL AND isAlarmDismissed = 0")
+    suspend fun getHearingsWithActiveReminders(): List<HearingEntity>
+
+    @Query("SELECT * FROM hearings WHERE previousHearingId = :previousHearingId ORDER BY hearingId DESC LIMIT 1")
+    suspend fun getNextHearingForPrevious(previousHearingId: Long): HearingEntity?
+
+    @Update
+    suspend fun updateHearing(hearing: HearingEntity)
 
     @Query("UPDATE hearings SET isAlarmDismissed = 1 WHERE hearingId = :hearingId")
     suspend fun dismissHearingAlarm(hearingId: Long)
@@ -230,6 +247,21 @@ interface HearingDao {
 
     @Query("SELECT * FROM hearing_audit_logs WHERE hearingId = :hearingId ORDER BY changedAt DESC")
     fun observeHearingAuditLogs(hearingId: Long): Flow<List<HearingAuditLogEntity>>
+}
+
+@Dao
+interface DocumentDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDocument(document: DocumentEntity): Long
+
+    @Query("SELECT * FROM archived_documents WHERE hearingId = :hearingId ORDER BY createdAt DESC")
+    fun observeDocumentsForHearing(hearingId: Long): Flow<List<DocumentEntity>>
+
+    @Query("SELECT * FROM archived_documents WHERE hearingId = :hearingId ORDER BY createdAt DESC")
+    suspend fun getDocumentsForHearing(hearingId: Long): List<DocumentEntity>
+
+    @Query("DELETE FROM archived_documents WHERE docId = :docId AND hearingId = :hearingId")
+    suspend fun deleteHearingDocument(docId: Long, hearingId: Long)
 }
 
 @Dao
@@ -284,6 +316,7 @@ interface LibraryDao {
 abstract class SmartLawyerDatabase : RoomDatabase() {
     abstract fun clientDao(): ClientDao
     abstract fun hearingDao(): HearingDao
+    abstract fun documentDao(): DocumentDao
     abstract fun caseDao(): CaseDao
     abstract fun financialDao(): FinancialDao
     abstract fun libraryDao(): LibraryDao

@@ -49,7 +49,38 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     courtName = item.caseEntity.courtOrProsecution,
                     judgeName = item.caseEntity.judgeName ?: "غير محدد",
                     stage = item.caseEntity.litigationStage,
-                    status = item.caseEntity.status
+                    status = item.caseEntity.status,
+                    opponentsInfo = item.caseEntity.opponentsInfo
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val liveHearingsList: StateFlow<List<UpcomingHearingUiModel>> = db.hearingDao().observeAllHearings()
+        .map { rows ->
+            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+            rows.map { row ->
+                val h = row.hearing
+                UpcomingHearingUiModel(
+                    hearingId = h.hearingId,
+                    caseNumber = row.caseNumber,
+                    clientName = row.clientName,
+                    courtName = h.courtName?.takeIf { it.isNotBlank() } ?: row.caseCourt,
+                    dateAndTime = "${fmt.format(Date(h.hearingDate))} • ${h.hearingTime}",
+                    isOverdueMinutes = !h.isMinutesUpdated && h.hearingDate < System.currentTimeMillis(),
+                    caseId = h.caseId,
+                    registrationYear = row.registrationYear,
+                    opponentsInfo = row.opponentsInfo,
+                    hearingDateMillis = h.hearingDate,
+                    hearingTime = h.hearingTime,
+                    status = h.decisionCategory,
+                    minutes = h.minutes.orEmpty(),
+                    courtDecision = h.courtDecision.orEmpty(),
+                    judicialCircuit = h.judicialCircuit.orEmpty(),
+                    reminderAt = h.reminderAt,
+                    postponementReason = h.postponementReason.orEmpty(),
+                    nextHearingDate = h.nextHearingDate,
+                    attachmentCount = row.attachmentCount
                 )
             }
         }
@@ -99,7 +130,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String) {
+    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String, courtName: String, judicialCircuit: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val parsedReminderTime = try {
                 java.time.LocalTime.parse(reminderTime.trim())
@@ -124,6 +155,8 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     decisionCategory = "قادمة",
                     nextHearingDate = null,
                     attendingLawyer = lawyer,
+                    courtName = courtName.trim(),
+                    judicialCircuit = judicialCircuit.trim(),
                     reminderAt = reminderAtMillis,
                     notes = null
                 )
@@ -131,6 +164,43 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             alarmScheduler.scheduleAlert(hId, reminderAtMillis)
             refreshDashboardData()
             _uiState.update { it.copy(statusMessage = "تمت جدولة الجلسة وتفعيل التنبيه في الوقت المحدد") }
+        }
+    }
+
+    fun attachDocumentToHearing(hearingId: Long, caseId: Long, uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val case = db.caseDao().getCaseById(caseId)
+                    ?: throw IllegalArgumentException("القضية المرتبطة بالمرفق غير موجودة.")
+                var displayName = "مرفق الجلسة"
+                application.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) displayName = cursor.getString(index) ?: displayName
+                    }
+                }
+                val extension = displayName.substringAfterLast('.', "bin").lowercase(Locale.ROOT)
+                db.documentDao().insertDocument(
+                    DocumentEntity(
+                        caseId = caseId,
+                        clientId = case.clientId,
+                        title = displayName,
+                        filePath = uri.toString(),
+                        fileExtension = extension,
+                        docCategory = "مرفق جلسة",
+                        extractedText = "",
+                        tags = "hearing:$hearingId",
+                        hearingId = hearingId
+                    )
+                )
+                _uiState.update { it.copy(statusMessage = "تم ربط المرفق بالجلسة بنجاح") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(statusMessage = e.message ?: "تعذّر حفظ مرفق الجلسة") }
+            }
         }
     }
 
@@ -174,7 +244,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     hearingId = item.hearing.hearingId,
                     caseNumber = item.caseNumber,
                     clientName = item.clientName,
-                    courtName = "المحكمة المختصة",
+                    courtName = item.hearing.courtName?.takeIf { it.isNotBlank() } ?: item.caseCourt,
                     dateAndTime = "${dateFormat.format(Date(item.hearing.hearingDate))} • ${item.hearing.hearingTime}",
                     isOverdueMinutes = isOverdue
                 )

@@ -3,7 +3,11 @@ package com.smartlawyer.office.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,12 +25,27 @@ import java.time.format.DateTimeFormatter
 fun HearingsAndDeadlinesScreen(
     cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
-    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String) -> Unit,
-    onUpdateMinutes: (hearingId: Long, decision: String, category: String) -> Unit,
+    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String, courtName: String, judicialCircuit: String) -> Unit,
+    onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
     onToolbarAction: (String) -> Unit
 ) {
     var showAddHearing by remember { mutableStateOf(false) }
     var selectedHearingForUpdate by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
+    var selectedFilter by remember { mutableStateOf("الكل") }
+    var attachmentTarget by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
+    val screenContext = androidx.compose.ui.platform.LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = attachmentTarget
+        if (uri != null && target != null) {
+            runCatching {
+                screenContext.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onAttachDocument(target.hearingId, target.caseId, uri)
+        }
+        attachmentTarget = null
+    }
 
     // حاسبة المدد القانونية الفورية
     var statutoryDaysInput by remember { mutableStateOf("60") }
@@ -52,7 +71,10 @@ fun HearingsAndDeadlinesScreen(
         }
         var timeStr by remember { mutableStateOf("09:00 ص") }
         var reminderTimeStr by remember { mutableStateOf("17:00") }
+        var courtNameStr by remember { mutableStateOf("") }
+        var judicialCircuitStr by remember { mutableStateOf("") }
         var lawyerStr by remember { mutableStateOf("المحامي الأصيل") }
+        var newHearingError by remember { mutableStateOf<String?>(null) }
 
         val dateLabel = remember(dateMillis) {
             java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar"))
@@ -89,6 +111,7 @@ fun HearingsAndDeadlinesScreen(
                                     },
                                     onClick = {
                                         selectedCase = item
+                                        courtNameStr = item.courtName
                                         expandedCases = false
                                     }
                                 )
@@ -132,10 +155,34 @@ fun HearingsAndDeadlinesScreen(
 
                     OutlinedTextField(
                         value = reminderTimeStr,
-                        onValueChange = { reminderTimeStr = it },
+                        onValueChange = { reminderTimeStr = it; newHearingError = null },
                         label = { Text("وقت التنبيه (HH:mm)") },
                         singleLine = true
                     )
+
+                    OutlinedTextField(
+                        value = courtNameStr,
+                        onValueChange = { courtNameStr = it },
+                        label = { Text("المحكمة (من القضية ويمكن تعديلها)") },
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = selectedCase?.opponentsInfo.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("الخصم المسجل في القضية") },
+                        minLines = 1
+                    )
+
+                    OutlinedTextField(
+                        value = judicialCircuitStr,
+                        onValueChange = { judicialCircuitStr = it },
+                        label = { Text("الدائرة القضائية") },
+                        singleLine = true
+                    )
+
+                    newHearingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
                     OutlinedTextField(
                         value = lawyerStr,
@@ -149,6 +196,11 @@ fun HearingsAndDeadlinesScreen(
                 Button(
                     enabled = selectedCase != null && timeStr.isNotBlank(),
                     onClick = {
+                        val parsedReminder = runCatching { java.time.LocalTime.parse(reminderTimeStr.trim()) }.getOrNull()
+                        if (parsedReminder == null) {
+                            newHearingError = "وقت التنبيه غير صحيح؛ أدخل الوقت بصيغة HH:mm مثل 17:00."
+                            return@Button
+                        }
                         selectedCase?.let { item ->
                             onScheduleHearing(
                                 item.caseId,
@@ -157,7 +209,9 @@ fun HearingsAndDeadlinesScreen(
                                 dateMillis,
                                 timeStr,
                                 lawyerStr,
-                                reminderTimeStr.trim()
+                                reminderTimeStr.trim(),
+                                courtNameStr.trim(),
+                                judicialCircuitStr.trim()
                             )
                             showAddHearing = false
                         }
@@ -178,17 +232,19 @@ fun HearingsAndDeadlinesScreen(
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val outcomeRepo = remember { com.smartlawyer.office.data.repository.HearingOutcomeRepository(ctx) }
         val scope = rememberCoroutineScope()
-        var status by remember { mutableStateOf(com.smartlawyer.office.data.local.HearingStatuses.HELD) }
-        var minutesText by remember { mutableStateOf("") }
-        var courtDecisionText by remember { mutableStateOf("") }
+        var status by remember(item.hearingId) { mutableStateOf(item.status.takeIf { it in com.smartlawyer.office.data.local.HearingStatuses.ALL } ?: com.smartlawyer.office.data.local.HearingStatuses.HELD) }
+        var minutesText by remember(item.hearingId) { mutableStateOf(item.minutes) }
+        var courtDecisionText by remember(item.hearingId) { mutableStateOf(item.courtDecision) }
+        var courtNameText by remember(item.hearingId) { mutableStateOf(item.courtName) }
+        var circuitText by remember(item.hearingId) { mutableStateOf(item.judicialCircuit) }
         var nextDateText by remember { mutableStateOf("") }
+        var nextHearingTimeText by remember { mutableStateOf("09:00") }
         var reminderTimeText by remember { mutableStateOf("17:00") }
         var postponeReason by remember { mutableStateOf("") }
         var validationError by remember { mutableStateOf<String?>(null) }
         var isSaving by remember { mutableStateOf(false) }
 
-        val mentionsPostpone = minutesText.contains("تأجيل") || minutesText.contains("التأجيل") || courtDecisionText.contains("تأجيل")
-        val showPostponeFields = status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED || mentionsPostpone
+        val showPostponeFields = status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED
 
         AlertDialog(
             onDismissRequest = { if (!isSaving) selectedHearingForUpdate = null },
@@ -207,6 +263,20 @@ fun HearingsAndDeadlinesScreen(
                         }
                     }
                     OutlinedTextField(
+                                value = courtNameText,
+                                onValueChange = { courtNameText = it; validationError = null },
+                                label = { Text("المحكمة") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = circuitText,
+                                onValueChange = { circuitText = it; validationError = null },
+                                label = { Text("الدائرة القضائية") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
                                 value = minutesText,
                                 onValueChange = { minutesText = it; validationError = null },
                                 label = { Text("محضر الجلسة") },
@@ -244,6 +314,13 @@ fun HearingsAndDeadlinesScreen(
                             }) { Text("اختيار") }
                         }
                         OutlinedTextField(
+                            value = nextHearingTimeText,
+                            onValueChange = { nextHearingTimeText = it; validationError = null },
+                            label = { Text("وقت الجلسة القادمة (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
                             value = reminderTimeText,
                             onValueChange = { reminderTimeText = it; validationError = null },
                             label = { Text("وقت التنبيه (HH:mm)") },
@@ -267,6 +344,10 @@ fun HearingsAndDeadlinesScreen(
                 Button(
                     enabled = !isSaving,
                     onClick = {
+                        if (showPostponeFields && nextDateText.trim().isEmpty()) {
+                            validationError = "يجب تحديد الموعد الجديد عند تأجيل الجلسة."
+                            return@Button
+                        }
                         if (nextDateText.trim().isNotEmpty() && outcomeRepo.parseIsoDateOrNull(nextDateText) == null) {
                             validationError = "تاريخ الموعد القادم غير صالح (استخدم YYYY-MM-DD)."
                             return@Button
@@ -281,13 +362,15 @@ fun HearingsAndDeadlinesScreen(
                                         courtDecision = courtDecisionText,
                                         nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
                                         postponementReason = if (showPostponeFields) postponeReason else "",
-                                        reminderTime = reminderTimeText.trim()
+                                        reminderTime = reminderTimeText.trim(),
+                                        nextHearingTime = nextHearingTimeText.trim(),
+                                        courtName = courtNameText.trim(),
+                                        judicialCircuit = circuitText.trim()
                                 )
                             )
                             isSaving = false
                             if (res.isSuccess) {
                                 android.widget.Toast.makeText(ctx, "تم حفظ نتيجة الجلسة بنجاح", android.widget.Toast.LENGTH_SHORT).show()
-                                onUpdateMinutes(item.hearingId, courtDecisionText, status)
                                 selectedHearingForUpdate = null
                             } else {
                                 validationError = res.exceptionOrNull()?.message ?: "تعذّر حفظ نتيجة الجلسة."
@@ -338,12 +421,50 @@ fun HearingsAndDeadlinesScreen(
 
             item {
                 Button(onClick = { showAddHearing = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("+ تسجيل جلسة جديدة (مع تنبيه الساعة 5:00 مساءً)")
+                    Text("+ تسجيل جلسة جديدة وتحديد وقت التنبيه")
                 }
             }
 
-            items(hearings, key = { it.hearingId }) { item ->
-                HearingAlertCard(hearing = item, onUpdateClick = { selectedHearingForUpdate = item })
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("الكل", "اليوم", "القادمة", "المؤجلة", "السجل السابق").forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { selectedFilter = filter },
+                            label = { Text(filter) }
+                        )
+                    }
+                }
+            }
+
+            val today = LocalDate.now()
+            val visibleHearings = hearings.filter { hearing ->
+                val date = if (hearing.hearingDateMillis > 0L)
+                    java.time.Instant.ofEpochMilli(hearing.hearingDateMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                else LocalDate.MIN
+                when (selectedFilter) {
+                    "اليوم" -> date == today
+                    "القادمة" -> hearing.status in listOf("قادمة", "مجدولة") && date >= today
+                    "المؤجلة" -> hearing.status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED
+                    "السجل السابق" -> hearing.status !in listOf("قادمة", "مجدولة")
+                    else -> true
+                }
+            }
+            if (visibleHearings.isEmpty()) {
+                item { Text("لا توجد جلسات ضمن هذا التصنيف.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(visibleHearings, key = { it.hearingId }) { item ->
+                HearingAlertCard(
+                    hearing = item,
+                    onUpdateClick = { selectedHearingForUpdate = item },
+                    onAttachClick = {
+                        attachmentTarget = item
+                        attachmentPicker.launch(arrayOf("*/*"))
+                    }
+                )
             }
         }
     }
