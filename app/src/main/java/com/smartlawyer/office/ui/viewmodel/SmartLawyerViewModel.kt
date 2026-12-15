@@ -360,9 +360,10 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         sb.appendLine("=".repeat(40))
         docs.forEachIndexed { idx, d ->
             sb.appendLine("${idx + 1}. ${d.title}")
-            sb.appendLine("   التصنيف: ${d.category}")
-            sb.appendLine("   القضية/الموكل: ${d.caseOrClientInfo}")
-            sb.appendLine("   الامتداد: ${d.extension} | الإصدار: ${d.version}")
+            sb.appendLine("   التصنيف: ${d.docCategory}")
+            sb.appendLine("   القضية/الموكل: caseId=${d.caseId ?: "—"} | clientId=${d.clientId ?: "—"}")
+            sb.appendLine("   الامتداد: ${d.fileExtension} | الإصدار: ${d.version}")
+            sb.appendLine("   المسار: ${d.filePath}")
             sb.appendLine("-".repeat(40))
         }
         sb.toString()
