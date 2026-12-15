@@ -264,40 +264,53 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     suspend fun buildCasesPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
-        val cases = db.caseDao().getAllCasesWithClientsForPrint(caseId)
-        if (cases.isEmpty()) return@withContext "لا توجد قضايا مسجلة."
-        val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
-        cases.joinToString("\n\n════════════════════════════════\n\n") { row ->
+    val cases = db.caseDao().getAllCasesWithClientsForPrint(caseId)
+    if (cases.isEmpty()) return@withContext "لا توجد قضايا مسجلة."
+
+    val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+
+    buildString {
+        for ((caseIndex, row) in cases.withIndex()) {
+            if (caseIndex > 0) {
+                appendLine()
+                appendLine("════════════════════════════════")
+                appendLine()
+            }
+
             val c = row.caseEntity
             val hearings = db.hearingDao().getAllHearingsForPrint(c.caseId)
-            buildString {
-                appendLine("القضية رقم: ${c.caseNumber}/${c.registrationYear}")
-                appendLine("الموكل: ${row.clientName}")
-                appendLine("الخصم: ${c.opponentsInfo}")
-                appendLine("المحكمة: ${c.courtOrProsecution}")
-                appendLine("القاضي: ${c.judgeName.orEmpty()}")
-                appendLine("نوع القضية: ${c.caseType}")
-                appendLine("الموضوع: ${c.subject}")
-                appendLine("المرحلة: ${c.litigationStage}")
-                appendLine("الحالة: ${c.status}")
-                appendLine("الأتعاب المتفق عليها: ${c.agreedFees}")
-                appendLine("سجل الجلسات:")
-                if (hearings.isEmpty()) appendLine("لا توجد جلسات مسجلة لهذه القضية.")
-                hearings.forEachIndexed { index, hrow ->
-                    val h = hrow.hearing
-                    appendLine("${index + 1}) ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime} — ${h.decisionCategory}")
-                    appendLine("   المحكمة: ${h.courtName ?: hrow.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
-                    appendLine("   الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
-                    appendLine("   التنبيه: ${h.reminderAt?.let { dateFormat.format(Date(it)) + " " + SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: "—"}")
-                    appendLine("   القرار: ${h.courtDecision.orEmpty()}")
-                    appendLine("   المحضر: ${h.minutes.orEmpty()}")
-                    appendLine("   الملاحظات: ${h.notes.orEmpty()}")
-                }
+
+            appendLine("القضية رقم: ${c.caseNumber}/${c.registrationYear}")
+            appendLine("الموكل: ${row.clientName}")
+            appendLine("الخصم: ${c.opponentsInfo}")
+            appendLine("المحكمة: ${c.courtOrProsecution}")
+            appendLine("القاضي: ${c.judgeName.orEmpty()}")
+            appendLine("نوع القضية: ${c.caseType}")
+            appendLine("الموضوع: ${c.subject}")
+            appendLine("المرحلة: ${c.litigationStage}")
+            appendLine("الحالة: ${c.status}")
+            appendLine("الأتعاب المتفق عليها: ${c.agreedFees}")
+            appendLine("سجل الجلسات:")
+
+            if (hearings.isEmpty()) {
+                appendLine("لا توجد جلسات مسجلة لهذه القضية.")
+            }
+
+            hearings.forEachIndexed { index, hrow ->
+                val h = hrow.hearing
+                appendLine("${index + 1}) ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime} — ${h.decisionCategory}")
+                appendLine("   المحكمة: ${h.courtName ?: hrow.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
+                appendLine("   الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
+                appendLine("   التنبيه: ${h.reminderAt?.let { dateFormat.format(Date(it)) + " " + SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: "—"}")
+                appendLine("   القرار: ${h.courtDecision.orEmpty()}")
+                appendLine("   المحضر: ${h.minutes.orEmpty()}")
+                appendLine("   الملاحظات: ${h.notes.orEmpty()}")
             }
         }
     }
+}
 
-    suspend fun buildHearingsPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
+suspend fun buildHearingsPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
         val rows = db.hearingDao().getAllHearingsForPrint(caseId)
         if (rows.isEmpty()) return@withContext "لا توجد جلسات مسجلة للطباعة."
         val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
