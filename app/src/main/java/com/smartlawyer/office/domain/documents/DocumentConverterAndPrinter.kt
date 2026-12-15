@@ -134,7 +134,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
 
         // عدد الأعمدة
         val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
-        val colWidth = contentWidth.toFloat() / colCount
+        val colWidth = contentWidth.toFloat() / colCount.toFloat()
 
         fun layoutCell(text: String, paint: TextPaint, width: Float, maxLines: Int = 6): StaticLayout {
             val truncated = if (text.length > 220) text.substring(0, 220) + "…" else text
@@ -171,22 +171,6 @@ class DocumentConverterAndPrinter(private val context: Context) {
             var page: PdfDocument.Page? = null
             var canvas: android.graphics.Canvas? = null
 
-            fun startNewPage() {
-                if (page != null) { pdf.finishPage(page) }
-                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageIndex).create()
-                page = pdf.startPage(info)
-                canvas = page!!.canvas
-                canvas!!.save()
-                canvas!!.translate(margin.toFloat(), margin.toFloat())
-                // العنوان
-                val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)
-                tl.draw(canvas!!)
-                y = tl.height + 8f
-                // رأس الجدول
-                drawRow(canvas!!, 0f, y, headers, colWidth, headerRowHeight, headerPaint, headerBg, grid, true)
-                y += headerRowHeight
-            }
-
             fun drawRow(
                 c: android.graphics.Canvas,
                 x: Float, yTop: Float,
@@ -211,6 +195,22 @@ class DocumentConverterAndPrinter(private val context: Context) {
                     lay.draw(c)
                     c.restore()
                 }
+            }
+
+            fun startNewPage() {
+                if (page != null) { pdf.finishPage(page) }
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageIndex).create()
+                page = pdf.startPage(info)
+                canvas = page!!.canvas
+                canvas!!.save()
+                canvas!!.translate(margin.toFloat(), margin.toFloat())
+                // العنوان
+                val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)
+                tl.draw(canvas!!)
+                y = tl.height + 8f
+                // رأس الجدول
+                drawRow(canvas!!, 0f, y, headers, colWidth, headerRowHeight, headerPaint, headerBg, grid, true)
+                y += headerRowHeight
             }
 
             startNewPage()

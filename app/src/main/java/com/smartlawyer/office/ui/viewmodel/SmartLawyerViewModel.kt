@@ -41,7 +41,6 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<SmartLawyerUiState> = _uiState.asStateFlow()
 
     val liveCasesList: StateFlow<List<CaseUiItem>> = repository.observeAllCases()
-    val liveClientsList: StateFlow<List<ClientEntity>> = db.clientDao().observeClients(includeArchived = false)
         .map { list ->
             list.map { item ->
                 CaseUiItem(
@@ -57,6 +56,8 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                 )
             }
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val liveClientsList: StateFlow<List<ClientEntity>> = db.clientDao().observeClients(includeArchived = false)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val liveHearingsList: StateFlow<List<UpcomingHearingUiModel>> = db.hearingDao().observeAllHearings()

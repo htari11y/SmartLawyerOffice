@@ -298,6 +298,7 @@ fun CasesAndClientsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddCaseDialog(
     clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
