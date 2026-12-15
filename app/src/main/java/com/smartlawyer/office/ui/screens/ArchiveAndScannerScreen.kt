@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 data class ArchivedDocUiItem(
     val docId: Long,
@@ -27,7 +28,7 @@ data class ArchivedDocUiItem(
     val version: Int
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveAndScannerScreen(
     localLibraryPath: String,
@@ -204,47 +205,77 @@ fun ArchiveAndScannerScreen(
                         key = { it.docId }
                     ) { d ->
 
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onOpenDocument(d.docId)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor =
-                                    MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(5.dp)
-                            ) {
-
-                                Text(
-                                    d.title,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                onClick = {
+                    if (selectionMode) {
+                        selectedDocIds = if (d.docId in selectedDocIds)
+                            selectedDocIds - d.docId
+                        else
+                            selectedDocIds + d.docId
+                        if (selectedDocIds.isEmpty()) selectionMode = false
+                    } else {
+                        onOpenDocument(d.docId)
+                    }
+                },
+                onLongClick = {
+                    selectionMode = true
+                    selectedDocIds = selectedDocIds + d.docId
+                }
+            ),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (d.docId in selectedDocIds)
+                    MaterialTheme.colorScheme.secondaryContainer
+                else
+                    MaterialTheme.colorScheme.surfaceVariant
                                 )
-
-                                Text("التصنيف: ${d.category}")
-
-                                Text("القضية / الموكل: ${d.caseOrClientInfo}")
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement =
-                                        Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Text("الملف: ${d.extension}")
 
-                                    Text("الإصدار: ${d.version}")
+                                    Text(
+                                        d.title,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+
+                                    Text("التصنيف: ${d.category}")
+
+                                    Text("القضية / الموكل: ${d.caseOrClientInfo}")
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement =
+                                            Arrangement.SpaceBetween
+                                    ) {
+                                        Text("الملف: ${d.extension}")
+
+                                        Text("الإصدار: ${d.version}")
+                                    }
+
+                                    Text(
+                                        "فتح المستند",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
+                            }
 
+                            if (d.docId in selectedDocIds) {
                                 Text(
-                                    "فتح المستند",
+                                    text = "✓",
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
                                 )
                             }
                         }

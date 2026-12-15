@@ -1,6 +1,7 @@
 package com.smartlawyer.office.ui.screens
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +60,7 @@ data class CaseUiItem(
     val opponentsInfo: String = ""
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CasesAndClientsScreen(
     cases: List<CaseUiItem>,
