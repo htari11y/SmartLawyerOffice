@@ -69,6 +69,7 @@ class MainActivity : FragmentActivity() {
 
                 val uiState by viewModel.uiState.collectAsState()
                 val liveCases by viewModel.liveCasesList.collectAsState()
+                val liveClients by viewModel.liveClientsList.collectAsState()
                 val liveHearings by viewModel.liveHearingsList.collectAsState()
                 val liveFinancials by viewModel.liveFinancialsList.collectAsState()
 
@@ -129,6 +130,7 @@ class MainActivity : FragmentActivity() {
                         )
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
+                            clients = liveClients,
                             onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
         viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
                             },
@@ -139,9 +141,9 @@ class MainActivity : FragmentActivity() {
                             onPrintSelected = { ids ->
                                 lifecycleScope.launch {
                                     runCatching {
-                                        viewModel.buildCasesPrintText(caseIds = ids)
-                                    }.onSuccess { body ->
-                                        printReport("سجل القضايا المحددة", body, docPrinter)
+                                        viewModel.buildCasesPrintTable(caseIds = ids)
+                                    }.onSuccess { table ->
+                                        printTableReport("سجل القضايا المحددة", table, docPrinter)
                                     }.onFailure { error ->
                                         Toast.makeText(
                                             this@MainActivity,
@@ -351,6 +353,27 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
             Toast.makeText(this, "تم تجهيز التقرير؛ اختر الطابعة أو حفظ بصيغة PDF", Toast.LENGTH_LONG).show()
         }.onFailure { error ->
             Toast.makeText(this, error.message ?: "تعذرت معالجة ملف الطباعة", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun printTableReport(
+        title: String,
+        table: Pair<List<String>, List<List<String>>>,
+        printer: DocumentConverterAndPrinter
+    ) {
+        val (headers, rows) = table
+        if (headers.isEmpty() || rows.isEmpty()) {
+            Toast.makeText(this, "لا توجد بيانات للطباعة", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val pdfFile = File(cacheDir, "legal_table_${System.currentTimeMillis()}.pdf")
+            val config = PrintPageConfig()
+            printer.renderTableToPdf(title, headers, rows, config, pdfFile)
+            printer.printPdfDocument(title, pdfFile, config)
+            Toast.makeText(this, "تم تجهيز الجدول؛ اختر الطابعة أو احفظ PDF", Toast.LENGTH_LONG).show()
+        }.onFailure { error ->
+            Toast.makeText(this, error.message ?: "تعذرت معالجة الطباعة", Toast.LENGTH_LONG).show()
         }
     }
 

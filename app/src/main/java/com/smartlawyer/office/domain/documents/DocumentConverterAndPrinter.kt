@@ -90,6 +90,151 @@ class DocumentConverterAndPrinter(private val context: Context) {
         }
     }
 
+    /**
+     * يرسم جدولاً بصفحات PDF. يحافظ على RTL والتشكيل العربي عبر StaticLayout داخل كل خلية.
+     * @param headers صف العناوين
+     * @param rows الصفوف
+     */
+    fun renderTableToPdf(
+        title: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        config: PrintPageConfig,
+        outputPdf: File
+    ) {
+        val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
+        val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
+        val margin = config.marginPoints.coerceAtLeast(16)
+        val contentWidth = (pageWidth - margin * 2).coerceAtLeast(100)
+        val contentHeight = (pageHeight - margin * 2).coerceAtLeast(100)
+        val fontSize = config.fontSizeSp.coerceIn(9f, 14f)
+        val headerFontSize = fontSize + 1f
+        val cellPadding = 4f
+
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = fontSize + 4f
+            isFakeBoldText = true
+        }
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = headerFontSize
+            isFakeBoldText = true
+        }
+        val cellPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = fontSize
+        }
+        val headerBg = Paint().apply { color = android.graphics.Color.rgb(47, 133, 90) }
+        val grid = Paint().apply {
+            color = android.graphics.Color.DKGRAY
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+        }
+
+        // عدد الأعمدة
+        val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
+        val colWidth = contentWidth.toFloat() / colCount
+
+        fun layoutCell(text: String, paint: TextPaint, width: Float, maxLines: Int = 6): StaticLayout {
+            val truncated = if (text.length > 220) text.substring(0, 220) + "…" else text
+            val layout = StaticLayout.Builder
+                .obtain(truncated, 0, truncated.length, paint, width.toInt())
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setLineSpacing(2f, 1.05f)
+                .setIncludePad(false)
+                .setMaxLines(maxLines)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+            return layout
+        }
+
+        // قياس ارتفاع كل صف
+        fun measureRow(cells: List<String>, paint: TextPaint): Float {
+            var maxH = 0f
+            for (c in cells) {
+                val lay = layoutCell(c, paint, colWidth - cellPadding * 2)
+                if (lay.height > maxH) maxH = lay.height
+            }
+            return maxH + cellPadding * 2
+        }
+
+        val titleHeight = 28f
+        val headerRowHeight = measureRow(headers, headerPaint)
+        val rowHeights = rows.map { measureRow(it, cellPaint) }
+
+        val pdf = PdfDocument()
+        try {
+            var pageIndex = 0
+            var y = 0f
+            var page: PdfDocument.Page? = null
+            var canvas: android.graphics.Canvas? = null
+
+            fun startNewPage() {
+                if (page != null) { pdf.finishPage(page) }
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageIndex).create()
+                page = pdf.startPage(info)
+                canvas = page!!.canvas
+                canvas!!.save()
+                canvas!!.translate(margin.toFloat(), margin.toFloat())
+                // العنوان
+                val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)
+                tl.draw(canvas!!)
+                y = tl.height + 8f
+                // رأس الجدول
+                drawRow(canvas!!, 0f, y, headers, colWidth, headerRowHeight, headerPaint, headerBg, grid, true)
+                y += headerRowHeight
+            }
+
+            fun drawRow(
+                c: android.graphics.Canvas,
+                x: Float, yTop: Float,
+                cells: List<String>,
+                colW: Float,
+                rowH: Float,
+                paint: TextPaint,
+                bg: Paint?,
+                stroke: Paint,
+                drawBg: Boolean
+            ) {
+                for (col in 0 until colCount) {
+                    val left = x + col * colW
+                    if (drawBg && bg != null) {
+                        c.drawRect(left, yTop, left + colW, yTop + rowH, bg)
+                    }
+                    c.drawRect(left, yTop, left + colW, yTop + rowH, stroke)
+                    val text = cells.getOrElse(col) { "" }
+                    val lay = layoutCell(text, paint, colW - cellPadding * 2)
+                    c.save()
+                    c.translate(left + cellPadding, yTop + cellPadding)
+                    lay.draw(c)
+                    c.restore()
+                }
+            }
+
+            startNewPage()
+
+            for ((i, row) in rows.withIndex()) {
+                val rowH = rowHeights[i]
+                if (y + rowH > contentHeight) {
+                    canvas?.restore()
+                    startNewPage()
+                }
+                drawRow(canvas!!, 0f, y, row, colWidth, rowH, cellPaint, null, grid, false)
+                y += rowH
+            }
+
+            canvas?.restore()
+            if (page != null) pdf.finishPage(page)
+
+            outputPdf.parentFile?.mkdirs()
+            FileOutputStream(outputPdf).use { pdf.writeTo(it) }
+        } finally {
+            pdf.close()
+        }
+    }
+
     fun printPdfDocument(jobName: String, pdfFile: File, config: PrintPageConfig) {
         require(pdfFile.exists() && pdfFile.length() > 0L) { "ملف PDF غير موجود أو فارغ." }
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager

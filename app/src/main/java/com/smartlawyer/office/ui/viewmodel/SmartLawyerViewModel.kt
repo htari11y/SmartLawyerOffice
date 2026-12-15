@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+import com.smartlawyer.office.data.local.ClientEntity
 
 data class SmartLawyerUiState(
     val isLoading: Boolean = false,
@@ -40,6 +41,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<SmartLawyerUiState> = _uiState.asStateFlow()
 
     val liveCasesList: StateFlow<List<CaseUiItem>> = repository.observeAllCases()
+    val liveClientsList: StateFlow<List<ClientEntity>> = db.clientDao().observeClients(includeArchived = false)
         .map { list ->
             list.map { item ->
                 CaseUiItem(
@@ -344,6 +346,90 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
                 appendLine("سبب التأجيل: ${h.postponementReason.orEmpty()}")
             }
         }
+    }
+
+    /**
+     * يبني جدول القضايا (عناوين + صفوف) للطباعة.
+     * @param caseIds قائمة معرّفات القضايا المحددة (فارغة = الكل)
+     */
+    suspend fun buildCasesPrintTable(
+        caseId: Long? = null,
+        caseIds: List<Long> = emptyList()
+    ): Pair<List<String>, List<List<String>>> = withContext(Dispatchers.IO) {
+        val allCases = db.caseDao().getAllCasesWithClientsForPrint(
+            if (caseIds.isEmpty()) caseId else null
+        )
+        val cases = when {
+            caseIds.isNotEmpty() -> allCases.filter { it.caseEntity.caseId in caseIds }
+            caseId != null -> allCases.filter { it.caseEntity.caseId == caseId }
+            else -> allCases
+        }
+        if (cases.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
+
+        val headers = listOf(
+            "#", "رقم القضية", "السنة", "الموكل", "المحكمة", "القاضي",
+            "الموضوع", "الخصوم", "الحالة", "المرحلة"
+        )
+        val rows = mutableListOf<List<String>>()
+        cases.forEachIndexed { idx, row ->
+            val c = row.caseEntity
+            rows.add(listOf(
+                (idx + 1).toString(),
+                c.caseNumber,
+                c.registrationYear.toString(),
+                row.clientName,
+                c.courtOrProsecution,
+                c.judgeName.orEmpty(),
+                c.subject,
+                c.opponentsInfo,
+                c.status,
+                c.litigationStage
+            ))
+        }
+        headers to rows
+    }
+
+    /**
+     * يبني جدول الجلسات (عناوين + صفوف) للطباعة.
+     * يشمل: التاريخ، الوقت، القضية، الموكل، المحكمة، الحالة، قرار المحكمة، الملاحظات، الموعد القادم، سبب التأجيل.
+     */
+    suspend fun buildHearingsPrintTable(
+        caseId: Long? = null,
+        hearingIds: List<Long> = emptyList()
+    ): Pair<List<String>, List<List<String>>> = withContext(Dispatchers.IO) {
+        val allRows = db.hearingDao().getAllHearingsForPrint(
+            if (hearingIds.isEmpty()) caseId else null
+        )
+        val rows = when {
+            hearingIds.isNotEmpty() -> allRows.filter { it.hearing.hearingId in hearingIds }
+            caseId != null -> allRows.filter { it.hearing.caseId == caseId }
+            else -> allRows
+        }
+        if (rows.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
+
+        val dateFmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+        val headers = listOf(
+            "#", "التاريخ", "الوقت", "القضية", "الموكل", "المحكمة",
+            "الحالة", "قرار المحكمة", "الملاحظات", "الموعد القادم", "سبب التأجيل"
+        )
+        val data = mutableListOf<List<String>>()
+        rows.forEachIndexed { idx, r ->
+            val h = r.hearing
+            data.add(listOf(
+                (idx + 1).toString(),
+                dateFmt.format(Date(h.hearingDate)),
+                h.hearingTime,
+                "${r.caseNumber}/${r.registrationYear}",
+                r.clientName,
+                h.courtName ?: r.caseCourt,
+                h.decisionCategory,
+                h.courtDecision.orEmpty(),
+                h.notes.orEmpty(),
+                h.nextHearingDate?.let { dateFmt.format(Date(it)) } ?: "—",
+                h.postponementReason.orEmpty()
+            ))
+        }
+        headers to data
     }
 
     fun clearStatusMessage() {
