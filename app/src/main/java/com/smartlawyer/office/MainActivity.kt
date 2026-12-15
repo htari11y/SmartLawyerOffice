@@ -33,6 +33,9 @@ import com.smartlawyer.office.ui.theme.SmartLawyerTheme
 import com.smartlawyer.office.ui.viewmodel.SmartLawyerViewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import com.smartlawyer.office.ui.components.PrintOptionsDialog
+import com.smartlawyer.office.ui.components.PrintColumnOption
+import com.smartlawyer.office.ui.components.PrintRowOption
 
 class MainActivity : FragmentActivity() {
     private val viewModel: SmartLawyerViewModel by viewModels()
@@ -66,6 +69,38 @@ class MainActivity : FragmentActivity() {
                 var currentRoute by remember { mutableStateOf("DASHBOARD") }
                 var selectedCaseNumberFilter by remember { mutableStateOf<String?>(null) }
                 var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
+
+                var pendingPrint by remember { mutableStateOf<PendingPrintRequest?>(null) }
+
+                val caseColumnOptions = remember {
+                    listOf(
+                        PrintColumnOption("number", "#"),
+                        PrintColumnOption("caseNumber", "رقم القضية"),
+                        PrintColumnOption("year", "السنة"),
+                        PrintColumnOption("client", "الموكل"),
+                        PrintColumnOption("court", "المحكمة"),
+                        PrintColumnOption("judge", "القاضي"),
+                        PrintColumnOption("subject", "الموضوع"),
+                        PrintColumnOption("opponents", "الخصوم"),
+                        PrintColumnOption("status", "الحالة"),
+                        PrintColumnOption("stage", "المرحلة")
+                    )
+                }
+                val hearingColumnOptions = remember {
+                    listOf(
+                        PrintColumnOption("number", "#"),
+                        PrintColumnOption("date", "التاريخ"),
+                        PrintColumnOption("time", "الوقت"),
+                        PrintColumnOption("case", "القضية"),
+                        PrintColumnOption("client", "الموكل"),
+                        PrintColumnOption("court", "المحكمة"),
+                        PrintColumnOption("status", "الحالة"),
+                        PrintColumnOption("decision", "قرار المحكمة"),
+                        PrintColumnOption("notes", "الملاحظات"),
+                        PrintColumnOption("next", "الموعد القادم"),
+                        PrintColumnOption("postpone", "سبب التأجيل")
+                    )
+                }
 
                 val uiState by viewModel.uiState.collectAsState()
                 val liveCases by viewModel.liveCasesList.collectAsState()
@@ -139,19 +174,7 @@ class MainActivity : FragmentActivity() {
                                 currentRoute = "HEARINGS"
                             },
                             onPrintSelected = { ids ->
-                                lifecycleScope.launch {
-                                    runCatching {
-                                        viewModel.buildCasesPrintTable(caseIds = ids)
-                                    }.onSuccess { table ->
-                                        printTableReport("سجل القضايا المحددة", table, docPrinter)
-                                    }.onFailure { error ->
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            error.message ?: "تعذرت طباعة القضايا",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
+                                pendingPrint = PendingPrintRequest.Cases(ids)
                             },
                             onToolbarAction = { action ->
                                 when (action) {
@@ -242,15 +265,12 @@ class MainActivity : FragmentActivity() {
                                                 Toast.makeText(this@MainActivity, "تعذر تحديد القضية المختارة للطباعة", Toast.LENGTH_LONG).show()
                                             } else {
                                                 val title = selectedCaseNumberFilter?.let { "ملف القضية $it" } ?: "سجل الجلسات"
-                                                runCatching {
-                                                    val rows = viewModel.liveHearingsList.value
-                                                    val ids: List<Long> = if (selectedId != null)
-                                                        rows.filter { it.caseId == selectedId }.map { it.hearingId }
-                                                    else
-                                                        rows.map { it.hearingId }
-                                                    viewModel.buildHearingsPrintTable(hearingIds = ids)
-                                                }.onSuccess { table -> printTableReport(title, table, docPrinter) }
-                                                    .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة السجلات", Toast.LENGTH_LONG).show() }
+                                                val rows = viewModel.liveHearingsList.value
+                                        val ids: List<Long> = if (selectedId != null)
+                                            rows.filter { it.caseId == selectedId }.map { it.hearingId }
+                                        else
+                                            rows.map { it.hearingId }
+                                        pendingPrint = PendingPrintRequest.Hearings(ids)
                                             }
                                         }
                                         else -> viewModel.handleToolbarAction(action)
@@ -339,6 +359,50 @@ onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" e
 if (uiState.isLoading) {
 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
+
+
+        pendingPrint?.let { req ->
+            when (req) {
+                is PendingPrintRequest.Cases -> PrintOptionsDialog(
+                    title = "طباعة القضايا المحددة",
+                    columns = caseColumnOptions,
+                    rows = liveCases.filter { it.caseId in req.ids }
+                        .map { PrintRowOption(it.caseId, "قضية ${it.caseNumber}/${it.year} - ${it.clientName}") },
+                    onDismiss = { pendingPrint = null },
+                    onConfirm = { cols, rowIds ->
+                        pendingPrint = null
+                        lifecycleScope.launch {
+                            runCatching {
+                                viewModel.buildCasesPrintTable(caseIds = rowIds.toList(), selectedColumns = cols)
+                            }.onSuccess { table ->
+                                printTableReport("سجل القضايا المحددة", table, docPrinter)
+                            }.onFailure { e ->
+                                Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                )
+                is PendingPrintRequest.Hearings -> PrintOptionsDialog(
+                    title = "طباعة الجلسات المحددة",
+                    columns = hearingColumnOptions,
+                    rows = liveHearings.filter { it.hearingId in req.ids }
+                        .map { PrintRowOption(it.hearingId, "${it.dateAndTime} - ${it.caseNumber}") },
+                    onDismiss = { pendingPrint = null },
+                    onConfirm = { cols, rowIds ->
+                        pendingPrint = null
+                        lifecycleScope.launch {
+                            runCatching {
+                                viewModel.buildHearingsPrintTable(hearingIds = rowIds.toList(), selectedColumns = cols)
+                            }.onSuccess { table ->
+                                printTableReport("سجل الجلسات المحددة", table, docPrinter)
+                            }.onFailure { e ->
+                                Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                )
+            }
+        }
 }
 }
 }
@@ -358,6 +422,11 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
         }.onFailure { error ->
             Toast.makeText(this, error.message ?: "تعذرت معالجة ملف الطباعة", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private sealed class PendingPrintRequest {
+        data class Cases(val ids: List<Long>) : PendingPrintRequest()
+        data class Hearings(val ids: List<Long>) : PendingPrintRequest()
     }
 
     private fun printTableReport(

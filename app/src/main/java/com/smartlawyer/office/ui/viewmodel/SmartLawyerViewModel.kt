@@ -355,7 +355,8 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
      */
     suspend fun buildCasesPrintTable(
         caseId: Long? = null,
-        caseIds: List<Long> = emptyList()
+        caseIds: List<Long> = emptyList(),
+        selectedColumns: Set<String>? = null
     ): Pair<List<String>, List<List<String>>> = withContext(Dispatchers.IO) {
         val allCases = db.caseDao().getAllCasesWithClientsForPrint(
             if (caseIds.isEmpty()) caseId else null
@@ -367,25 +368,23 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         }
         if (cases.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
 
-        val headers = listOf(
-            "#", "رقم القضية", "السنة", "الموكل", "المحكمة", "القاضي",
-            "الموضوع", "الخصوم", "الحالة", "المرحلة"
+        val allCols: List<Triple<String, String, (Int, com.smartlawyer.office.data.local.CaseWithClientInfo) -> String>> = listOf(
+            Triple("number", "#") { idx, _ -> (idx + 1).toString() },
+            Triple("caseNumber", "رقم القضية") { _, row -> row.caseEntity.caseNumber },
+            Triple("year", "السنة") { _, row -> row.caseEntity.registrationYear.toString() },
+            Triple("client", "الموكل") { _, row -> row.clientName },
+            Triple("court", "المحكمة") { _, row -> row.caseEntity.courtOrProsecution },
+            Triple("judge", "القاضي") { _, row -> row.caseEntity.judgeName.orEmpty() },
+            Triple("subject", "الموضوع") { _, row -> row.caseEntity.subject },
+            Triple("opponents", "الخصوم") { _, row -> row.caseEntity.opponentsInfo },
+            Triple("status", "الحالة") { _, row -> row.caseEntity.status },
+            Triple("stage", "المرحلة") { _, row -> row.caseEntity.litigationStage }
         )
-        val rows = mutableListOf<List<String>>()
-        cases.forEachIndexed { idx, row ->
-            val c = row.caseEntity
-            rows.add(listOf(
-                (idx + 1).toString(),
-                c.caseNumber,
-                c.registrationYear.toString(),
-                row.clientName,
-                c.courtOrProsecution,
-                c.judgeName.orEmpty(),
-                c.subject,
-                c.opponentsInfo,
-                c.status,
-                c.litigationStage
-            ))
+        val activeCols = if (selectedColumns == null) allCols
+            else allCols.filter { it.first in selectedColumns }
+        val headers = activeCols.map { it.second }
+        val rows = cases.mapIndexed { idx, row ->
+            activeCols.map { it.third(idx, row) }
         }
         headers to rows
     }
@@ -396,7 +395,8 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
      */
     suspend fun buildHearingsPrintTable(
         caseId: Long? = null,
-        hearingIds: List<Long> = emptyList()
+        hearingIds: List<Long> = emptyList(),
+        selectedColumns: Set<String>? = null
     ): Pair<List<String>, List<List<String>>> = withContext(Dispatchers.IO) {
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null
@@ -409,26 +409,24 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         if (rows.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
 
         val dateFmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
-        val headers = listOf(
-            "#", "التاريخ", "الوقت", "القضية", "الموكل", "المحكمة",
-            "الحالة", "قرار المحكمة", "الملاحظات", "الموعد القادم", "سبب التأجيل"
+        val allCols: List<Triple<String, String, (Int, com.smartlawyer.office.data.local.HearingWithCaseAndClient) -> String>> = listOf(
+            Triple("number", "#") { idx, _ -> (idx + 1).toString() },
+            Triple("date", "التاريخ") { _, r -> dateFmt.format(Date(r.hearing.hearingDate)) },
+            Triple("time", "الوقت") { _, r -> r.hearing.hearingTime },
+            Triple("case", "القضية") { _, r -> "${r.caseNumber}/${r.registrationYear}" },
+            Triple("client", "الموكل") { _, r -> r.clientName },
+            Triple("court", "المحكمة") { _, r -> r.hearing.courtName ?: r.caseCourt },
+            Triple("status", "الحالة") { _, r -> r.hearing.decisionCategory },
+            Triple("decision", "قرار المحكمة") { _, r -> r.hearing.courtDecision.orEmpty() },
+            Triple("notes", "الملاحظات") { _, r -> r.hearing.notes.orEmpty() },
+            Triple("next", "الموعد القادم") { _, r -> r.hearing.nextHearingDate?.let { dateFmt.format(Date(it)) } ?: "—" },
+            Triple("postpone", "سبب التأجيل") { _, r -> r.hearing.postponementReason.orEmpty() }
         )
-        val data = mutableListOf<List<String>>()
-        rows.forEachIndexed { idx, r ->
-            val h = r.hearing
-            data.add(listOf(
-                (idx + 1).toString(),
-                dateFmt.format(Date(h.hearingDate)),
-                h.hearingTime,
-                "${r.caseNumber}/${r.registrationYear}",
-                r.clientName,
-                h.courtName ?: r.caseCourt,
-                h.decisionCategory,
-                h.courtDecision.orEmpty(),
-                h.notes.orEmpty(),
-                h.nextHearingDate?.let { dateFmt.format(Date(it)) } ?: "—",
-                h.postponementReason.orEmpty()
-            ))
+        val activeCols = if (selectedColumns == null) allCols
+            else allCols.filter { it.first in selectedColumns }
+        val headers = activeCols.map { it.second }
+        val data = rows.mapIndexed { idx, r ->
+            activeCols.map { it.third(idx, r) }
         }
         headers to data
     }
