@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.sp
 import com.smartlawyer.office.data.local.*
 import com.smartlawyer.office.data.repository.ClientDraftInput
 import com.smartlawyer.office.ui.components.SmartLawyerActionToolbar
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 
 @Composable
 fun ClientsManagementScreen(
