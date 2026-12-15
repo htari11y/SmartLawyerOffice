@@ -243,9 +243,13 @@ class MainActivity : FragmentActivity() {
                                             } else {
                                                 val title = selectedCaseNumberFilter?.let { "ملف القضية $it" } ?: "سجل الجلسات"
                                                 runCatching {
-                                                    if (selectedId != null) viewModel.buildHearingsPrintText(selectedId)
-                                                    else viewModel.buildHearingsPrintText(null)
-                                                }.onSuccess { body -> printReport(title, body, docPrinter) }
+                                                    val rows = viewModel.liveHearingsList.value
+                                                    val ids: List<Long> = if (selectedId != null)
+                                                        rows.filter { it.caseId == selectedId }.map { it.hearingId }
+                                                    else
+                                                        rows.map { it.hearingId }
+                                                    viewModel.buildHearingsPrintTable(hearingIds = ids)
+                                                }.onSuccess { table -> printTableReport(title, table, docPrinter) }
                                                     .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة السجلات", Toast.LENGTH_LONG).show() }
                                             }
                                         }
