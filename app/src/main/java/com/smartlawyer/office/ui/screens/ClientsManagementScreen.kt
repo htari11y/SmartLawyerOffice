@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.IconButton
 
 @Composable
 fun ClientsManagementScreen(
@@ -141,6 +142,43 @@ private fun ClientFormDialog(
     var profession by remember { mutableStateOf(initial?.professionOrRole ?: "") }
     var phone by remember { mutableStateOf(initial?.phone ?: "") }
     var secondaryPhone by remember { mutableStateOf(initial?.secondaryPhone ?: "") }
+    val clientDialogContext = androidx.compose.ui.platform.LocalContext.current
+    val primaryContactPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            runCatching {
+                clientDialogContext.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val number = cursor.getString(0).replace(Regex("[^0-9+]"), "")
+                        if (number.isNotBlank()) phone = number
+                    }
+                }
+            }
+        }
+    }
+    val secondaryContactPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            runCatching {
+                clientDialogContext.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val number = cursor.getString(0).replace(Regex("[^0-9+]"), "")
+                        if (number.isNotBlank()) secondaryPhone = number
+                    }
+                }
+            }
+        }
+    }
     var email by remember { mutableStateOf(initial?.email ?: "") }
     var address by remember { mutableStateOf(initial?.address ?: "") }
     var companyName by remember { mutableStateOf(initial?.companyName ?: "") }
@@ -173,8 +211,28 @@ private fun ClientFormDialog(
                 OutlinedTextField(value = idType, onValueChange = { idType = it }, label = { Text("نوع الهوية (اختياري)") }, singleLine = true)
                 OutlinedTextField(value = nationalId, onValueChange = { nationalId = it }, label = { Text("رقم الهوية أو الجواز (اختياري)") }, singleLine = true)
                 OutlinedTextField(value = profession, onValueChange = { profession = it }, label = { Text("المهنة أو الصفة (اختياري)") }, singleLine = true)
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("الهاتف الأساسي (اختياري)") }, singleLine = true)
-                OutlinedTextField(value = secondaryPhone, onValueChange = { secondaryPhone = it }, label = { Text("هاتف إضافي (اختياري)") }, singleLine = true)
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("الهاتف الأساسي (اختياري)") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = { primaryContactPicker.launch(null) }) {
+                            Icon(androidx.compose.material.icons.Icons.Default.Phone, contentDescription = "جلب من جهات الاتصال")
+                        }
+                    }
+                )
+                OutlinedTextField(
+                    value = secondaryPhone,
+                    onValueChange = { secondaryPhone = it },
+                    label = { Text("هاتف إضافي (اختياري)") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = { secondaryContactPicker.launch(null) }) {
+                            Icon(androidx.compose.material.icons.Icons.Default.Phone, contentDescription = "جلب من جهات الاتصال")
+                        }
+                    }
+                )
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني (اختياري)") }, singleLine = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("العنوان التفصيلي (اختياري)") })
                 TextButton(onClick = { showPoa = !showPoa }) {
