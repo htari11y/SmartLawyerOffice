@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartlawyer.office.ui.components.SmartLawyerActionToolbar
+import androidx.compose.foundation.layout.Box
 
 data class CaseUiItem(
     val caseId: Long,
@@ -180,93 +181,107 @@ fun CasesAndClientsScreen(
                 contentPadding = PaddingValues(bottom = 72.dp)
             ) {
                 items(filteredCases, key = { it.caseId }) { item ->
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (item.caseId in selectedCaseIds)
-                                MaterialTheme.colorScheme.secondaryContainer else Color.White
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth().combinedClickable(
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedCaseIds = if (item.caseId in selectedCaseIds)
-                                        selectedCaseIds - item.caseId
-                                    else selectedCaseIds + item.caseId
-                                    if (selectedCaseIds.isEmpty()) selectionMode = false
-                                } else onSelectCase(item.caseId)
-                            },
-                            onLongClick = {
-                                selectionMode = true
-                                selectedCaseIds = selectedCaseIds + item.caseId
-                            }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (item.caseId in selectedCaseIds)
+                                    MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedCaseIds = if (item.caseId in selectedCaseIds)
+                                            selectedCaseIds - item.caseId
+                                        else selectedCaseIds + item.caseId
+                                        if (selectedCaseIds.isEmpty()) selectionMode = false
+                                    } else onSelectCase(item.caseId)
+                                },
+                                onLongClick = {
+                                    selectionMode = true
+                                    selectedCaseIds = selectedCaseIds + item.caseId
+                                }
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "قضية رقم: ${item.caseNumber} / ${item.year}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    AssistChip(
+                                        onClick = { },
+                                        label = {
+                                            Text(item.stage, fontSize = 11.sp)
+                                        }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color.Gray
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "الموكل: ${item.clientName}",
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                if (item.opponentsInfo.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "الخصم: ${item.opponentsInfo}",
+                            fontSize = 13.sp,
+                            color = Color(0xFF8B3A3A),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "قضية رقم: ${item.caseNumber} / ${item.year}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                AssistChip(
-                                    onClick = { },
-                                    label = {
-                                        Text(item.stage, fontSize = 11.sp)
-                                    }
-                                )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Gavel,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color.Gray
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "${item.courtName} • القاضي: ${item.judgeName}",
+                                        fontSize = 12.sp,
+                                        color = Color.DarkGray,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = Color.Gray
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    "الموكل: ${item.clientName}",
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            if (item.opponentsInfo.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "الخصم: ${item.opponentsInfo}",
-                        fontSize = 13.sp,
-                        color = Color(0xFF8B3A3A),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Gavel,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = Color.Gray
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    "${item.courtName} • القاضي: ${item.judgeName}",
-                                    fontSize = 12.sp,
-                                    color = Color.DarkGray,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        }
+
+                        if (item.caseId in selectedCaseIds) {
+                            Text(
+                                text = "✓",
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
                         }
                     }
                 }

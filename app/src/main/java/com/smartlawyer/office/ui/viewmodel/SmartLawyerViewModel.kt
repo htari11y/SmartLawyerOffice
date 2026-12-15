@@ -349,4 +349,23 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
     }
+
+    suspend fun buildDocumentsPrintText(docIds: List<Long>): String = withContext(Dispatchers.IO) {
+        if (docIds.isEmpty()) return@withContext "لا توجد مستندات محددة للطباعة."
+        val docs = db.documentDao().getDocumentsByIds(docIds)
+        if (docs.isEmpty()) return@withContext "لم يُعثر على مستندات بالمعرّفات المحددة."
+        val sb = StringBuilder()
+        sb.appendLine("سجل المستندات المؤرشفة المحددة")
+        sb.appendLine("عدد المستندات: ${docs.size}")
+        sb.appendLine("=".repeat(40))
+        docs.forEachIndexed { idx, d ->
+            sb.appendLine("${idx + 1}. ${d.title}")
+            sb.appendLine("   التصنيف: ${d.category}")
+            sb.appendLine("   القضية/الموكل: ${d.caseOrClientInfo}")
+            sb.appendLine("   الامتداد: ${d.extension} | الإصدار: ${d.version}")
+            sb.appendLine("-".repeat(40))
+        }
+        sb.toString()
+    }
+
 }

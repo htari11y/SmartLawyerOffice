@@ -265,6 +265,9 @@ interface DocumentDao {
 
     @Query("DELETE FROM archived_documents WHERE docId = :docId AND hearingId = :hearingId")
     suspend fun deleteHearingDocument(docId: Long, hearingId: Long)
+    @Query("SELECT * FROM archived_documents WHERE docId IN (:ids)")
+    suspend fun getDocumentsByIds(ids: List<Long>): List<DocumentEntity>
+
 }
 
 @Dao

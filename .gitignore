@@ -5,3 +5,20 @@ local.properties
 .idea/
 *.jks
 *.keystore
+
+# === إضافات جلسة التحديد ===
+*.bak
+*.before-*
+*.paste-recovery.bak
+*.selection.bak
+*.opponents-backup
+*.v4-backup
+*.phase1.bak
+*.import-fix-backup
+*.settings-scroll-backup
+*.before-selection-patch
+app-debug.apk
+app-debug-OLD-*.apk
+SmartLawyerOffice-Debug-APK/
+APPLY-INSTRUCTIONS-AR.txt
+README-AR.md

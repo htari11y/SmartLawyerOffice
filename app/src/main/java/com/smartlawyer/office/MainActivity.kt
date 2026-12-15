@@ -276,7 +276,23 @@ class MainActivity : FragmentActivity() {
                             onImportAudioOrVideo = { mediaPickerLauncher.launch("*/*") },
                             onSearchByContent = {},
                             onOpenDocument = {},
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) },
+
+                            onPrintSelected = { ids ->
+                                lifecycleScope.launch {
+                                    runCatching { viewModel.buildDocumentsPrintText(ids) }
+                                        .onSuccess { body ->
+                                            printReport("سجل المستندات المؤرشفة المحددة", body, docPrinter)
+                                        }
+                                        .onFailure { error ->
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "فشل تجهيز الطباعة: ${error.message}",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                }
+                            }
                         )
                         "AI_DRAFTER" -> LegalDraftingStudioScreen(
                             initialDraftText = uiState.currentDraftText,
