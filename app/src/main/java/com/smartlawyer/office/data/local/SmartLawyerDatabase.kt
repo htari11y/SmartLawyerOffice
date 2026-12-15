@@ -230,6 +230,9 @@ interface HearingDao {
     @Query("SELECT * FROM hearings WHERE caseId = :caseId ORDER BY hearingDate DESC, hearingId DESC")
     fun observeCaseHearingsHistory(caseId: Long): Flow<List<HearingEntity>>
 
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE (:caseId IS NULL OR h.caseId = :caseId) ORDER BY h.hearingDate DESC, h.hearingId DESC")
+    suspend fun getAllHearingsForPrint(caseId: Long?): List<HearingWithCaseAndClient>
+
     @Query("SELECT * FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة') ORDER BY hearingDate ASC")
     fun observeUpcomingHearings(): Flow<List<HearingEntity>>
 
@@ -274,6 +277,9 @@ interface CaseDao {
 
     @Query("SELECT c.*, cl.fullName AS clientName FROM cases c INNER JOIN clients cl ON c.clientId = cl.clientId ORDER BY c.updatedAt DESC")
     fun observeAllCasesWithClients(): Flow<List<CaseWithClientInfo>>
+
+    @Query("SELECT c.*, cl.fullName AS clientName FROM cases c INNER JOIN clients cl ON c.clientId = cl.clientId WHERE (:caseId IS NULL OR c.caseId = :caseId) ORDER BY c.updatedAt DESC")
+    suspend fun getAllCasesWithClientsForPrint(caseId: Long?): List<CaseWithClientInfo>
 
     suspend fun getFullCaseDossierText(caseId: Long): String {
         val c = getCaseById(caseId) ?: return "ملف القضية غير موجود."

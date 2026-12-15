@@ -69,6 +69,7 @@ class MainActivity : FragmentActivity() {
 
                 val uiState by viewModel.uiState.collectAsState()
                 val liveCases by viewModel.liveCasesList.collectAsState()
+                val liveHearings by viewModel.liveHearingsList.collectAsState()
                 val liveFinancials by viewModel.liveFinancialsList.collectAsState()
 
                 val totalCollected = remember(liveFinancials) { liveFinancials.filter { it.isReceipt }.sumOf { it.amount } }
@@ -114,10 +115,13 @@ class MainActivity : FragmentActivity() {
                     when (currentRoute) {
                         "DASHBOARD" -> SmartLawyerDashboardScreen(
                             activeCasesCount = liveCases.size,
-                            todayHearingsCount = uiState.hearingsList.size,
+                            todayHearingsCount = liveHearings.count { hearing ->
+                                java.time.Instant.ofEpochMilli(hearing.hearingDateMillis)
+                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                            },
                             overdueAlertsCount = uiState.overdueAlertsCount,
                             pendingFeesTotal = "${totalCollected - totalExpenses} ر.ي",
-                            hearingsList = uiState.hearingsList,
+                            hearingsList = liveHearings,
                             onNavigateToSection = { selectedRoute -> currentRoute = selectedRoute },
                             onOpenHearingUpdate = { currentRoute = "HEARINGS" },
                             onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
@@ -132,7 +136,17 @@ class MainActivity : FragmentActivity() {
                                 selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
                                 currentRoute = "HEARINGS"
                             },
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                            onToolbarAction = { action ->
+                                when (action) {
+                                    "BACK" -> currentRoute = "DASHBOARD"
+                                    "PRINT" -> lifecycleScope.launch {
+                                        runCatching { viewModel.buildCasesPrintText() }
+                                            .onSuccess { body -> printReport("سجل القضايا", body, docPrinter) }
+                                            .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة القضايا", Toast.LENGTH_LONG).show() }
+                                    }
+                                    else -> viewModel.handleToolbarAction(action)
+                                }
+                            }
                         )
                         "CLIENTS" -> {
                             val clientOps = remember { com.smartlawyer.office.data.repository.ClientRepositoryOps(this@MainActivity) }
@@ -167,10 +181,10 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                         "HEARINGS" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-                            val filteredHearings = remember(uiState.hearingsList, selectedCaseNumberFilter) {
+                            val filteredHearings = remember(liveHearings, selectedCaseNumberFilter) {
                                 val f = selectedCaseNumberFilter
-                                if (f.isNullOrBlank()) uiState.hearingsList
-                                else uiState.hearingsList.filter { it.caseNumber == f }
+                                if (f.isNullOrBlank()) liveHearings
+                                else liveHearings.filter { it.caseNumber == f }
                             }
                             if (!selectedCaseNumberFilter.isNullOrBlank()) {
                                 androidx.compose.foundation.layout.Row(
@@ -194,19 +208,35 @@ class MainActivity : FragmentActivity() {
                                     viewModel.attachDocumentToHearing(hId, cId, uri)
                                 },
                                 onToolbarAction = { action ->
-                                    if (action == "BACK") {
-                                        if (!selectedCaseNumberFilter.isNullOrBlank()) {
-                                            selectedCaseNumberFilter = null
-                                            currentRoute = "CASES"
-} else {
-currentRoute = "DASHBOARD"
-}
-} else {
-viewModel.handleToolbarAction(action)
-}
-}
-)
-}
+                                    when (action) {
+                                        "BACK" -> {
+                                            if (!selectedCaseNumberFilter.isNullOrBlank()) {
+                                                selectedCaseNumberFilter = null
+                                                currentRoute = "CASES"
+                                            } else {
+                                                currentRoute = "DASHBOARD"
+                                            }
+                                        }
+                                        "PRINT" -> lifecycleScope.launch {
+                                            val selectedId = selectedCaseNumberFilter?.let { number ->
+                                                liveCases.firstOrNull { it.caseNumber == number }?.caseId
+                                            }
+                                            if (!selectedCaseNumberFilter.isNullOrBlank() && selectedId == null) {
+                                                Toast.makeText(this@MainActivity, "تعذر تحديد القضية المختارة للطباعة", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                val title = selectedCaseNumberFilter?.let { "ملف القضية $it" } ?: "سجل الجلسات"
+                                                runCatching {
+                                                    if (selectedId != null) viewModel.buildCasesPrintText(selectedId)
+                                                    else viewModel.buildHearingsPrintText(null)
+                                                }.onSuccess { body -> printReport(title, body, docPrinter) }
+                                                    .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة السجلات", Toast.LENGTH_LONG).show() }
+                                            }
+                                        }
+                                        else -> viewModel.handleToolbarAction(action)
+                                    }
+                                }
+                            )
+                        }
                         "FINANCIALS" -> FinancialsScreen(
                             totalAgreed = totalCollected,
                             totalCollected = totalCollected,
@@ -276,4 +306,21 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
 }
 }
 }
+
+    private fun printReport(title: String, body: String, printer: DocumentConverterAndPrinter) {
+        if (body.isBlank() || body.startsWith("لا توجد")) {
+            Toast.makeText(this, body.ifBlank { "لا توجد بيانات للطباعة" }, Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val pdfFile = File(cacheDir, "legal_report_${System.currentTimeMillis()}.pdf")
+            val config = PrintPageConfig()
+            printer.renderLegalTextToPdf(title, body, config, pdfFile)
+            printer.printPdfDocument(title, pdfFile, config)
+            Toast.makeText(this, "تم تجهيز التقرير؛ اختر الطابعة أو حفظ بصيغة PDF", Toast.LENGTH_LONG).show()
+        }.onFailure { error ->
+            Toast.makeText(this, error.message ?: "تعذرت معالجة ملف الطباعة", Toast.LENGTH_LONG).show()
+        }
+    }
+
 }

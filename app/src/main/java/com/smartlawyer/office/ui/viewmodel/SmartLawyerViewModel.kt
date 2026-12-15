@@ -11,6 +11,7 @@ import com.smartlawyer.office.ui.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -80,6 +81,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     reminderAt = h.reminderAt,
                     postponementReason = h.postponementReason.orEmpty(),
                     nextHearingDate = h.nextHearingDate,
+                    notes = h.notes.orEmpty(),
                     attachmentCount = row.attachmentCount
                 )
             }
@@ -130,22 +132,12 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String, courtName: String, judicialCircuit: String) {
+    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val parsedReminderTime = try {
-                java.time.LocalTime.parse(reminderTime.trim())
-            } catch (_: Exception) {
-                _uiState.update { it.copy(statusMessage = "وقت التنبيه غير صحيح؛ استخدم صيغة HH:mm مثل 17:00") }
+            if (reminderAtMillis <= 0L) {
+                _uiState.update { it.copy(statusMessage = "حدد تاريخ ووقت التنبيه بصورة صحيحة.") }
                 return@launch
             }
-            val hearingLocalDate = java.time.Instant.ofEpochMilli(dateMillis)
-                .atZone(java.time.ZoneId.systemDefault())
-                .toLocalDate()
-            val reminderAtMillis = java.time.LocalDateTime.of(hearingLocalDate, parsedReminderTime)
-                .atZone(java.time.ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
-
             val hId = db.hearingDao().insertHearing(
                 HearingEntity(
                     caseId = caseId,
@@ -269,6 +261,62 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
 
     fun handleToolbarAction(actionId: String) {
         if (actionId == "REFRESH") refreshDashboardData()
+    }
+
+    suspend fun buildCasesPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
+        val cases = db.caseDao().getAllCasesWithClientsForPrint(caseId)
+        if (cases.isEmpty()) return@withContext "لا توجد قضايا مسجلة."
+        val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+        cases.joinToString("\n\n════════════════════════════════\n\n") { row ->
+            val c = row.caseEntity
+            val hearings = db.hearingDao().getAllHearingsForPrint(c.caseId)
+            buildString {
+                appendLine("القضية رقم: ${c.caseNumber}/${c.registrationYear}")
+                appendLine("الموكل: ${row.clientName}")
+                appendLine("الخصم: ${c.opponentsInfo}")
+                appendLine("المحكمة: ${c.courtOrProsecution}")
+                appendLine("القاضي: ${c.judgeName.orEmpty()}")
+                appendLine("نوع القضية: ${c.caseType}")
+                appendLine("الموضوع: ${c.subject}")
+                appendLine("المرحلة: ${c.litigationStage}")
+                appendLine("الحالة: ${c.status}")
+                appendLine("الأتعاب المتفق عليها: ${c.agreedFees}")
+                appendLine("سجل الجلسات:")
+                if (hearings.isEmpty()) appendLine("لا توجد جلسات مسجلة لهذه القضية.")
+                hearings.forEachIndexed { index, hrow ->
+                    val h = hrow.hearing
+                    appendLine("${index + 1}) ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime} — ${h.decisionCategory}")
+                    appendLine("   المحكمة: ${h.courtName ?: hrow.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
+                    appendLine("   الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
+                    appendLine("   التنبيه: ${h.reminderAt?.let { dateFormat.format(Date(it)) + " " + SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: "—"}")
+                    appendLine("   القرار: ${h.courtDecision.orEmpty()}")
+                    appendLine("   المحضر: ${h.minutes.orEmpty()}")
+                    appendLine("   الملاحظات: ${h.notes.orEmpty()}")
+                }
+            }
+        }
+    }
+
+    suspend fun buildHearingsPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
+        val rows = db.hearingDao().getAllHearingsForPrint(caseId)
+        if (rows.isEmpty()) return@withContext "لا توجد جلسات مسجلة للطباعة."
+        val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+        rows.joinToString("\n\n──────────────────────────────\n\n") { row ->
+            val h = row.hearing
+            buildString {
+                appendLine("القضية: ${row.caseNumber}/${row.registrationYear} | الموكل: ${row.clientName}")
+                appendLine("الخصم: ${row.opponentsInfo}")
+                appendLine("المحكمة: ${h.courtName ?: row.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
+                appendLine("تاريخ الجلسة: ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime}")
+                appendLine("الحالة: ${h.decisionCategory}")
+                appendLine("الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
+                appendLine("التنبيه: ${h.reminderAt?.let { dateFormat.format(Date(it)) + " " + SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: "—"}")
+                appendLine("قرار المحكمة: ${h.courtDecision.orEmpty()}")
+                appendLine("محضر الجلسة: ${h.minutes.orEmpty()}")
+                appendLine("الملاحظات: ${h.notes.orEmpty()}")
+                appendLine("سبب التأجيل: ${h.postponementReason.orEmpty()}")
+            }
+        }
     }
 
     fun clearStatusMessage() {

@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 fun HearingsAndDeadlinesScreen(
     cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
-    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String, courtName: String, judicialCircuit: String) -> Unit,
+    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) -> Unit,
     onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
     onToolbarAction: (String) -> Unit
 ) {
@@ -72,6 +72,7 @@ fun HearingsAndDeadlinesScreen(
         }
         var timeStr by remember { mutableStateOf("09:00 ص") }
         var reminderTimeStr by remember { mutableStateOf("17:00") }
+        var reminderDateMillis by remember { mutableStateOf(dateMillis) }
         var courtNameStr by remember { mutableStateOf("") }
         var judicialCircuitStr by remember { mutableStateOf("") }
         var lawyerStr by remember { mutableStateOf("المحامي الأصيل") }
@@ -81,12 +82,19 @@ fun HearingsAndDeadlinesScreen(
             java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar"))
                 .format(java.util.Date(dateMillis))
         }
+        val reminderDateLabel = remember(reminderDateMillis) {
+            java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar"))
+                .format(java.util.Date(reminderDateMillis))
+        }
 
         AlertDialog(
             onDismissRequest = { showAddHearing = false },
             title = { Text("جدولة جلسة جديدة وتحديد وقت التنبيه") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("القضية", fontWeight = FontWeight.Bold)
 
                     Box {
@@ -154,6 +162,25 @@ fun HearingsAndDeadlinesScreen(
                         singleLine = true
                     )
 
+                    OutlinedButton(
+                        onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = reminderDateMillis }
+                            android.app.DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    reminderDateMillis = java.util.Calendar.getInstance().apply {
+                                        set(year, month, day, 0, 0, 0)
+                                        set(java.util.Calendar.MILLISECOND, 0)
+                                    }.timeInMillis
+                                },
+                                cal.get(java.util.Calendar.YEAR),
+                                cal.get(java.util.Calendar.MONTH),
+                                cal.get(java.util.Calendar.DAY_OF_MONTH)
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تاريخ التنبيه المستقل: $reminderDateLabel") }
+
                     OutlinedTextField(
                         value = reminderTimeStr,
                         onValueChange = { reminderTimeStr = it; newHearingError = null },
@@ -210,7 +237,10 @@ fun HearingsAndDeadlinesScreen(
                                 dateMillis,
                                 timeStr,
                                 lawyerStr,
-                                reminderTimeStr.trim(),
+                                java.time.LocalDateTime.of(
+                                    java.time.Instant.ofEpochMilli(reminderDateMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                                    parsedReminder
+                                ).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
                                 courtNameStr.trim(),
                                 judicialCircuitStr.trim()
                             )
@@ -240,8 +270,10 @@ fun HearingsAndDeadlinesScreen(
         var circuitText by remember(item.hearingId) { mutableStateOf(item.judicialCircuit) }
         var nextDateText by remember { mutableStateOf("") }
         var nextHearingTimeText by remember { mutableStateOf("09:00") }
+        var reminderDateText by remember { mutableStateOf(LocalDate.now().toString()) }
         var reminderTimeText by remember { mutableStateOf("17:00") }
         var postponeReason by remember { mutableStateOf("") }
+        var notesText by remember(item.hearingId) { mutableStateOf(item.notes) }
         var validationError by remember { mutableStateOf<String?>(null) }
         var isSaving by remember { mutableStateOf(false) }
 
@@ -251,7 +283,10 @@ fun HearingsAndDeadlinesScreen(
             onDismissRequest = { if (!isSaving) selectedHearingForUpdate = null },
             title = { Text("تسجيل نتيجة الجلسة (${item.caseNumber})") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("حالة الجلسة:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         com.smartlawyer.office.data.local.HearingStatuses.ALL.take(3).forEach { st ->
@@ -291,6 +326,13 @@ fun HearingsAndDeadlinesScreen(
                                 minLines = 2,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            OutlinedTextField(
+                                value = notesText,
+                                onValueChange = { notesText = it; validationError = null },
+                                label = { Text("ملاحظات الجلسة") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             if (showPostponeFields) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
@@ -321,6 +363,28 @@ fun HearingsAndDeadlinesScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = reminderDateText,
+                                onValueChange = { reminderDateText = it; validationError = null },
+                                label = { Text("تاريخ التنبيه المستقل (YYYY-MM-DD)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(onClick = {
+                                val base = outcomeRepo.parseIsoDateOrNull(reminderDateText) ?: LocalDate.now()
+                                android.app.DatePickerDialog(
+                                    ctx,
+                                    { _, y, m, d ->
+                                        reminderDateText = LocalDate.of(y, m + 1, d).toString()
+                                        validationError = null
+                                    },
+                                    base.year,
+                                    base.monthValue - 1,
+                                    base.dayOfMonth
+                                ).show()
+                            }) { Text("اختيار") }
+                        }
                         OutlinedTextField(
                             value = reminderTimeText,
                             onValueChange = { reminderTimeText = it; validationError = null },
@@ -357,6 +421,14 @@ fun HearingsAndDeadlinesScreen(
                             validationError = "تاريخ الموعد القادم غير صالح (استخدم YYYY-MM-DD)."
                             return@Button
                         }
+                        if (showPostponeFields && outcomeRepo.parseIsoDateOrNull(reminderDateText) == null) {
+                            validationError = "تاريخ التنبيه غير صالح (استخدم YYYY-MM-DD)."
+                            return@Button
+                        }
+                        if (showPostponeFields && runCatching { java.time.LocalTime.parse(reminderTimeText.trim()) }.isFailure) {
+                            validationError = "وقت التنبيه غير صالح (استخدم HH:mm)."
+                            return@Button
+                        }
                         isSaving = true
                         scope.launch {
                             val res = outcomeRepo.saveHearingOutcome(
@@ -367,6 +439,8 @@ fun HearingsAndDeadlinesScreen(
                                         courtDecision = courtDecisionText,
                                         nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
                                         postponementReason = if (showPostponeFields) postponeReason else "",
+                                        notes = notesText,
+                                        reminderIsoDate = if (showPostponeFields) reminderDateText.trim() else "",
                                         reminderTime = reminderTimeText.trim(),
                                         nextHearingTime = nextHearingTimeText.trim(),
                                         courtName = courtNameText.trim(),
@@ -487,7 +561,7 @@ fun SettingsScreen(
 
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp).verticalScroll(rememberScrollState()).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("إعدادات النظام والذكاء الاصطناعي والأمان", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)

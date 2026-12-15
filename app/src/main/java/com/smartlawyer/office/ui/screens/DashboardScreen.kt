@@ -98,6 +98,7 @@ data class UpcomingHearingUiModel(
     val reminderAt: Long? = null,
     val postponementReason: String = "",
     val nextHearingDate: Long? = null,
+    val notes: String = "",
     val attachmentCount: Int = 0
 )
 
@@ -514,6 +515,18 @@ fun HearingAlertCard(
                     Text("إرفاق", fontSize = 12.sp)
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            val dateFormatter = remember { java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar")) }
+            Text("الحالة: ${hearing.status.ifBlank { "غير محددة" }}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            hearing.nextHearingDate?.takeIf { it > 0L }?.let { nextDate ->
+                Text("الموعد القادم: ${dateFormatter.format(java.util.Date(nextDate))}", fontSize = 12.sp)
+            }
+            hearing.reminderAt?.takeIf { it > 0L }?.let { reminder ->
+                Text("التنبيه: ${dateFormatter.format(java.util.Date(reminder))} • ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(reminder))}", fontSize = 12.sp)
+            }
+            if (hearing.courtDecision.isNotBlank()) Text("قرار المحكمة: ${hearing.courtDecision}", fontSize = 12.sp)
+            if (hearing.minutes.isNotBlank()) Text("محضر الجلسة: ${hearing.minutes}", fontSize = 12.sp)
+            if (hearing.notes.isNotBlank()) Text("ملاحظات: ${hearing.notes}", fontSize = 12.sp)
             if (hearing.isOverdueMinutes) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(

@@ -18,6 +18,8 @@ data class HearingOutcomeInput(
     val courtDecision: String,
     val nextHearingIsoDate: String,
     val postponementReason: String,
+    val notes: String = "",
+    val reminderIsoDate: String = "",
     val reminderTime: String = "17:00",
     val nextHearingTime: String = "09:00",
     val courtName: String = "",
@@ -91,7 +93,14 @@ class HearingOutcomeRepository(private val context: Context) {
                         IllegalArgumentException("وقت الجلسة القادمة غير صالح. استخدم HH:mm مثل 09:00.")
                     )
                 }
-                val reminderAtMillis = parsedNextDate
+                val parsedReminderDate = if (input.reminderIsoDate.trim().isNotEmpty()) {
+                    parseIsoDateOrNull(input.reminderIsoDate) ?: return@withContext Result.failure(
+                        IllegalArgumentException("تاريخ التنبيه غير صالح. استخدم YYYY-MM-DD.")
+                    )
+                } else if (input.status == HearingStatuses.POSTPONED) {
+                    parsedNextDate
+                } else null
+                val reminderAtMillis = parsedReminderDate
                     ?.atTime(reminderTime)
                     ?.atZone(ZoneId.systemDefault())
                     ?.toInstant()?.toEpochMilli()
@@ -114,6 +123,7 @@ class HearingOutcomeRepository(private val context: Context) {
                         Triple("حالة الجلسة", current.decisionCategory, input.status),
                         Triple("محضر الجلسة", current.minutes, input.minutes.trim()),
                         Triple("قرار المحكمة", current.courtDecision, input.courtDecision.trim()),
+                        Triple("ملاحظات الجلسة", current.notes, input.notes.trim()),
                         Triple("سبب التأجيل", current.postponementReason, reasonClean),
                         Triple("الموعد القادم", current.nextHearingDate?.toString(), nextMillis?.toString()),
                         Triple("وقت الجلسة القادمة", linkedNext?.hearingTime, if (nextMillis != null) nextHearingTime.toString() else null),
@@ -141,6 +151,7 @@ class HearingOutcomeRepository(private val context: Context) {
                         current.copy(
                             minutes = input.minutes.trim(),
                             courtDecision = input.courtDecision.trim(),
+                            notes = input.notes.trim(),
                             decisionCategory = input.status,
                             nextHearingDate = nextMillis,
                             postponementReason = reasonClean,
@@ -159,7 +170,7 @@ class HearingOutcomeRepository(private val context: Context) {
                                 linkedNext.copy(
                                     hearingDate = nextMillis,
                                     hearingTime = nextHearingTime.toString(),
-                                    notes = reasonClean,
+                                    notes = linkedNext.notes,
                                     courtName = input.courtName.trim().ifEmpty { current.courtName },
                                     judicialCircuit = input.judicialCircuit.trim().ifEmpty { current.judicialCircuit },
                                     reminderAt = reminderAtMillis,
@@ -178,7 +189,7 @@ class HearingOutcomeRepository(private val context: Context) {
                                     decisionCategory = "قادمة",
                                     nextHearingDate = null,
                                     attendingLawyer = current.attendingLawyer,
-                                    notes = reasonClean,
+                                    notes = null,
                                     isMinutesUpdated = false,
                                     isAlarmDismissed = false,
                                     previousHearingId = current.hearingId,
