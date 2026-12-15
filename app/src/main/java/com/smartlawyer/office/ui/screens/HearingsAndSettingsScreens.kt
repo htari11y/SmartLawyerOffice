@@ -1,3 +1,4 @@
+import androidx.compose.foundation.verticalScroll
 package com.smartlawyer.office.ui.screens
 
 import androidx.compose.foundation.layout.*
@@ -486,7 +487,7 @@ fun SettingsScreen(
 
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp).verticalScroll(rememberScrollState()).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("إعدادات النظام والذكاء الاصطناعي والأمان", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
