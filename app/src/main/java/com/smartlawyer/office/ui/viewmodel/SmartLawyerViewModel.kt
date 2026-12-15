@@ -263,8 +263,15 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         if (actionId == "REFRESH") refreshDashboardData()
     }
 
-    suspend fun buildCasesPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
-    val cases = db.caseDao().getAllCasesWithClientsForPrint(caseId)
+    suspend fun buildCasesPrintText(caseId: Long? = null, caseIds: List<Long> = emptyList()): String = withContext(Dispatchers.IO) {
+    val allCases = db.caseDao().getAllCasesWithClientsForPrint(
+            if (caseIds.isEmpty()) caseId else null
+        )
+        val cases = when {
+            caseIds.isNotEmpty() -> allCases.filter { it.caseEntity.caseId in caseIds }
+            caseId != null -> allCases.filter { it.caseEntity.caseId == caseId }
+            else -> allCases
+        }
     if (cases.isEmpty()) return@withContext "لا توجد قضايا مسجلة."
 
     val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
@@ -310,8 +317,15 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
     }
 }
 
-suspend fun buildHearingsPrintText(caseId: Long? = null): String = withContext(Dispatchers.IO) {
-        val rows = db.hearingDao().getAllHearingsForPrint(caseId)
+suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> = emptyList()): String = withContext(Dispatchers.IO) {
+        val allRows = db.hearingDao().getAllHearingsForPrint(
+            if (hearingIds.isEmpty()) caseId else null
+        )
+        val rows = when {
+            hearingIds.isNotEmpty() -> allRows.filter { it.hearing.hearingId in hearingIds }
+            caseId != null -> allRows.filter { it.hearing.caseId == caseId }
+            else -> allRows
+        }
         if (rows.isEmpty()) return@withContext "لا توجد جلسات مسجلة للطباعة."
         val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
         rows.joinToString("\n\n──────────────────────────────\n\n") { row ->

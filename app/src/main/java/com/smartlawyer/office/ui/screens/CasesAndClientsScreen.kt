@@ -1,5 +1,6 @@
 package com.smartlawyer.office.ui.screens
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,10 +64,13 @@ fun CasesAndClientsScreen(
     onAddNewCase: (number: String, year: String, client: String, court: String, judge: String, subject: String, opponents: String) -> Unit,
     onSelectCase: (Long) -> Unit,
     onToolbarAction: (String) -> Unit,
-    dataNotice: String? = null
+    dataNotice: String? = null,
+    onPrintSelected: (List<Long>) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var selectedCaseIds by remember { mutableStateOf(setOf<Long>()) }
+    var selectionMode by remember { mutableStateOf(false) }
 
     val filteredCases = remember(searchQuery, cases) {
         if (searchQuery.isBlank()) {
@@ -95,10 +99,10 @@ fun CasesAndClientsScreen(
         topBar = {
             SmartLawyerActionToolbar(
                 onActionTriggered = { action ->
-                    if (action == "ADD") {
-                        showAddDialog = true
-                    } else {
-                        onToolbarAction(action)
+                    when (action) {
+                        "ADD" -> showAddDialog = true
+                        "PRINT" -> onPrintSelected(selectedCaseIds.toList())
+                        else -> onToolbarAction(action)
                     }
                 }
             )
@@ -145,17 +149,58 @@ fun CasesAndClientsScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
+            if (selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("المحدد: ${selectedCaseIds.size}", modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        selectedCaseIds = filteredCases.map { it.caseId }.toSet()
+                    }) { Text("الكل") }
+                    OutlinedButton(onClick = {
+                        val ids = filteredCases.map { it.caseId }.toSet()
+                        selectedCaseIds = ids - selectedCaseIds
+                    }) { Text("عكس") }
+                    OutlinedButton(onClick = {
+                        selectedCaseIds = emptySet()
+                        selectionMode = false
+                    }) { Text("إلغاء") }
+                    Button(onClick = {
+                        onPrintSelected(selectedCaseIds.toList())
+                    }, enabled = selectedCaseIds.isNotEmpty()) {
+                        Text("طباعة")
+                    }
+                }
+            }
+
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 72.dp)
             ) {
                 items(filteredCases, key = { it.caseId }) { item ->
                     Card(
-                        onClick = { onSelectCase(item.caseId) },
                         shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (item.caseId in selectedCaseIds)
+                                MaterialTheme.colorScheme.secondaryContainer else Color.White
+                        ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().combinedClickable(
+                            onClick = {
+                                if (selectionMode) {
+                                    selectedCaseIds = if (item.caseId in selectedCaseIds)
+                                        selectedCaseIds - item.caseId
+                                    else selectedCaseIds + item.caseId
+                                    if (selectedCaseIds.isEmpty()) selectionMode = false
+                                } else onSelectCase(item.caseId)
+                            },
+                            onLongClick = {
+                                selectionMode = true
+                                selectedCaseIds = selectedCaseIds + item.caseId
+                            }
+                        )
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(
@@ -315,9 +360,9 @@ var judgeName by remember { mutableStateOf("") }
                         year,
                         clientName.trim(),
                         courtName.trim(),
-                                      opponentsInfo.trim(),
-                                      judgeName.trim(),
-                                      subject.trim()
+                        judgeName.trim(),
+                        subject.trim(),
+                        opponentsInfo.trim()
                     )
                 },
                 enabled = caseNumber.isNotBlank() &&

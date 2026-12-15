@@ -136,6 +136,21 @@ class MainActivity : FragmentActivity() {
                                 selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
                                 currentRoute = "HEARINGS"
                             },
+                            onPrintSelected = { ids ->
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        viewModel.buildCasesPrintText(caseIds = ids)
+                                    }.onSuccess { body ->
+                                        printReport("سجل القضايا المحددة", body, docPrinter)
+                                    }.onFailure { error ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            error.message ?: "تعذرت طباعة القضايا",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            },
                             onToolbarAction = { action ->
                                 when (action) {
                                     "BACK" -> currentRoute = "DASHBOARD"
@@ -226,7 +241,7 @@ class MainActivity : FragmentActivity() {
                                             } else {
                                                 val title = selectedCaseNumberFilter?.let { "ملف القضية $it" } ?: "سجل الجلسات"
                                                 runCatching {
-                                                    if (selectedId != null) viewModel.buildCasesPrintText(selectedId)
+                                                    if (selectedId != null) viewModel.buildHearingsPrintText(selectedId)
                                                     else viewModel.buildHearingsPrintText(null)
                                                 }.onSuccess { body -> printReport(title, body, docPrinter) }
                                                     .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة السجلات", Toast.LENGTH_LONG).show() }

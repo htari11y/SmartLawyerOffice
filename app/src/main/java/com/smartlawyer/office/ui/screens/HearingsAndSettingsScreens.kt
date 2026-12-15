@@ -1,6 +1,7 @@
 package com.smartlawyer.office.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,9 +29,12 @@ fun HearingsAndDeadlinesScreen(
     hearings: List<UpcomingHearingUiModel>,
     onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) -> Unit,
     onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
-    onToolbarAction: (String) -> Unit
+    onToolbarAction: (String) -> Unit,
+    onPrintSelected: (List<Long>) -> Unit = {}
 ) {
     var showAddHearing by remember { mutableStateOf(false) }
+    var selectedHearingIds by remember { mutableStateOf(setOf<Long>()) }
+    var hearingSelectionMode by remember { mutableStateOf(false) }
     var selectedHearingForUpdate by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
     var selectedFilter by remember { mutableStateOf("الكل") }
     var attachmentTarget by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
@@ -467,7 +471,11 @@ fun HearingsAndDeadlinesScreen(
     Scaffold(
         topBar = {
             SmartLawyerActionToolbar(onActionTriggered = { action ->
-                if (action == "ADD") showAddHearing = true else onToolbarAction(action)
+                when (action) {
+                    "ADD" -> showAddHearing = true
+                    "PRINT" -> onPrintSelected(selectedHearingIds.toList())
+                    else -> onToolbarAction(action)
+                }
             })
         }
     ) { padding ->
@@ -532,18 +540,61 @@ fun HearingsAndDeadlinesScreen(
                     else -> true
                 }
             }
-            if (visibleHearings.isEmpty()) {
+            item {
+                            if (hearingSelectionMode) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    Text("المحدد: ${selectedHearingIds.size}", modifier = Modifier.weight(1f))
+                                    OutlinedButton(onClick = {
+                                        selectedHearingIds = visibleHearings.map { it.hearingId }.toSet()
+                                    }) { Text("الكل") }
+                                    OutlinedButton(onClick = {
+                                        selectedHearingIds = visibleHearings.map { it.hearingId }.toSet() - selectedHearingIds
+                                    }) { Text("عكس") }
+                                    OutlinedButton(onClick = {
+                                        selectedHearingIds = emptySet()
+                                        hearingSelectionMode = false
+                                    }) { Text("إلغاء") }
+                                    Button(
+                                        enabled = selectedHearingIds.isNotEmpty(),
+                                        onClick = { onPrintSelected(selectedHearingIds.toList()) }
+                                    ) { Text("طباعة") }
+                                }
+                            }
+                        }
+                        if (visibleHearings.isEmpty()) {
                 item { Text("لا توجد جلسات ضمن هذا التصنيف.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(visibleHearings, key = { it.hearingId }) { item ->
-                HearingAlertCard(
-                    hearing = item,
-                    onUpdateClick = { selectedHearingForUpdate = item },
-                    onAttachClick = {
-                        attachmentTarget = item
-                        attachmentPicker.launch(arrayOf("*/*"))
+                Box(modifier = Modifier.fillMaxWidth().combinedClickable(
+                    onClick = {
+                        if (hearingSelectionMode) {
+                            selectedHearingIds = if (item.hearingId in selectedHearingIds)
+                                selectedHearingIds - item.hearingId
+                            else selectedHearingIds + item.hearingId
+                            if (selectedHearingIds.isEmpty()) hearingSelectionMode = false
+                        }
+                    },
+                    onLongClick = {
+                        hearingSelectionMode = true
+                        selectedHearingIds = selectedHearingIds + item.hearingId
                     }
-                )
+                )) {
+                    HearingAlertCard(
+                        hearing = item,
+                        onUpdateClick = { selectedHearingForUpdate = item },
+                        onAttachClick = {
+                            attachmentTarget = item
+                            attachmentPicker.launch(arrayOf("*/*"))
+                        }
+                    )
+                    if (item.hearingId in selectedHearingIds) {
+                        Text("✓", modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(10.dp), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
             }
         }
     }
