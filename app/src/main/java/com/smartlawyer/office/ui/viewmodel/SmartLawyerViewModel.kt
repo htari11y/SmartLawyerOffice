@@ -173,7 +173,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                 val case = db.caseDao().getCaseById(caseId)
                     ?: throw IllegalArgumentException("القضية المرتبطة بالمرفق غير موجودة.")
                 var displayName = "مرفق الجلسة"
-                application.contentResolver.query(
+                getApplication<Application>().contentResolver.query(
                     uri,
                     arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
                     null, null, null
@@ -219,10 +219,10 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun createAndSaveCase(number: String, yearStr: String, client: String, court: String, judge: String, subject: String) {
+    fun createAndSaveCase(number: String, yearStr: String, client: String, court: String, judge: String, subject: String, opponentsInfo: String) {
         viewModelScope.launch {
             val yr = yearStr.toIntOrNull() ?: 2026
-            repository.saveNewCaseWithClient(number, yr, client, court, judge, subject)
+            repository.saveNewCaseWithClient(number, yr, client, court, judge, subject, opponentsInfo)
             _uiState.update { it.copy(statusMessage = "تم حفظ القضية $number/$yr في قاعدة البيانات بنجاح") }
         }
     }

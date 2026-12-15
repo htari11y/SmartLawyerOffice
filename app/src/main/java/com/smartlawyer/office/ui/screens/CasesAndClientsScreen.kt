@@ -53,20 +53,14 @@ data class CaseUiItem(
     val courtName: String,
     val judgeName: String,
     val stage: String,
-    val status: String
+    val status: String,
+    val opponentsInfo: String = ""
 )
 
 @Composable
 fun CasesAndClientsScreen(
     cases: List<CaseUiItem>,
-    onAddNewCase: (
-        number: String,
-        year: String,
-        client: String,
-        court: String,
-        judge: String,
-        subject: String
-    ) -> Unit,
+    onAddNewCase: (number: String, year: String, client: String, court: String, judge: String, subject: String, opponents: String) -> Unit,
     onSelectCase: (Long) -> Unit,
     onToolbarAction: (String) -> Unit,
     dataNotice: String? = null
@@ -81,7 +75,8 @@ fun CasesAndClientsScreen(
             cases.filter {
                 it.caseNumber.contains(searchQuery, ignoreCase = true) ||
                     it.clientName.contains(searchQuery, ignoreCase = true) ||
-                    it.courtName.contains(searchQuery, ignoreCase = true)
+                    it.courtName.contains(searchQuery, ignoreCase = true) ||
+        it.opponentsInfo.contains(searchQuery, ignoreCase = true)
             }
         }
     }
@@ -89,8 +84,8 @@ fun CasesAndClientsScreen(
     if (showAddDialog) {
         AddCaseDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { number, year, client, court, judge, subject ->
-                onAddNewCase(number, year, client, court, judge, subject)
+            onConfirm = { number, year, client, court, judge, subject, opponents ->
+                onAddNewCase(number, year, client, court, judge, subject, opponents)
                 showAddDialog = false
             }
         )
@@ -143,7 +138,7 @@ fun CasesAndClientsScreen(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
-                    Text("بحث برقم القضية، اسم الموكل، أو المحكمة...")
+                    Text("بحث برقم القضية، الموكل، الخصم، أو المحكمة...")
                 },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
@@ -201,9 +196,19 @@ fun CasesAndClientsScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Gavel,
+                            if (item.opponentsInfo.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "الخصم: ${item.opponentsInfo}",
+                        fontSize = 13.sp,
+                        color = Color(0xFF8B3A3A),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Gavel,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                     tint = Color.Gray
@@ -228,13 +233,14 @@ fun CasesAndClientsScreen(
 @Composable
 private fun AddCaseDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String, String, String) -> Unit
+    onConfirm: (String, String, String, String, String, String, String) -> Unit
 ) {
     var caseNumber by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("2026") }
     var clientName by remember { mutableStateOf("") }
     var courtName by remember { mutableStateOf("") }
-    var judgeName by remember { mutableStateOf("") }
+        var opponentsInfo by remember { mutableStateOf("") }
+var judgeName by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf("") }
     val validYear = year.toIntOrNull()?.let { it in 1..9999 } == true
 
@@ -273,6 +279,21 @@ private fun AddCaseDialog(
                     singleLine = true
                 )
                 OutlinedTextField(
+
+                    value = opponentsInfo,
+
+                    onValueChange = { opponentsInfo = it },
+
+                    label = { Text("اسم الخصم / أسماء الخصوم") },
+
+                    modifier = Modifier.fillMaxWidth(),
+
+                    maxLines = 2
+
+                )
+
+                OutlinedTextField(
+
                     value = judgeName,
                     onValueChange = { judgeName = it },
                     label = { Text("اسم القاضي") },
@@ -294,8 +315,9 @@ private fun AddCaseDialog(
                         year,
                         clientName.trim(),
                         courtName.trim(),
-                        judgeName.trim(),
-                        subject.trim()
+                                      opponentsInfo.trim(),
+                                      judgeName.trim(),
+                                      subject.trim()
                     )
                 },
                 enabled = caseNumber.isNotBlank() &&

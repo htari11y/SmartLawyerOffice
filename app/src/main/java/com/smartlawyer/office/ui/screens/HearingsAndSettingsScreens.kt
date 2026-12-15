@@ -232,7 +232,7 @@ fun HearingsAndDeadlinesScreen(
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val outcomeRepo = remember { com.smartlawyer.office.data.repository.HearingOutcomeRepository(ctx) }
         val scope = rememberCoroutineScope()
-        var status by remember(item.hearingId) { mutableStateOf(item.status.takeIf { it in com.smartlawyer.office.data.local.HearingStatuses.ALL } ?: com.smartlawyer.office.data.local.HearingStatuses.HELD) }
+        var status by remember(item.hearingId) { mutableStateOf(item.status.takeIf { it in com.smartlawyer.office.data.local.HearingStatuses.ALL }.orEmpty()) }
         var minutesText by remember(item.hearingId) { mutableStateOf(item.minutes) }
         var courtDecisionText by remember(item.hearingId) { mutableStateOf(item.courtDecision) }
         var courtNameText by remember(item.hearingId) { mutableStateOf(item.courtName) }
@@ -344,6 +344,10 @@ fun HearingsAndDeadlinesScreen(
                 Button(
                     enabled = !isSaving,
                     onClick = {
+                        if (status !in com.smartlawyer.office.data.local.HearingStatuses.ALL) {
+                            validationError = "اختر حالة الجلسة أولًا."
+                            return@Button
+                        }
                         if (showPostponeFields && nextDateText.trim().isEmpty()) {
                             validationError = "يجب تحديد الموعد الجديد عند تأجيل الجلسة."
                             return@Button

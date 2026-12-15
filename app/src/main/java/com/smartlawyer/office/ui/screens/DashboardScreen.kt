@@ -85,7 +85,20 @@ data class UpcomingHearingUiModel(
     val clientName: String,
     val courtName: String,
     val dateAndTime: String,
-    val isOverdueMinutes: Boolean
+    val isOverdueMinutes: Boolean,
+    val caseId: Long = 0L,
+    val registrationYear: Int = 0,
+    val opponentsInfo: String = "",
+    val hearingDateMillis: Long = 0L,
+    val hearingTime: String = "",
+    val status: String = "",
+    val minutes: String = "",
+    val courtDecision: String = "",
+    val judicialCircuit: String = "",
+    val reminderAt: Long? = null,
+    val postponementReason: String = "",
+    val nextHearingDate: Long? = null,
+    val attachmentCount: Int = 0
 )
 
 private data class DashboardMenuItem(
@@ -434,7 +447,8 @@ fun StatSummaryCard(
 @Composable
 fun HearingAlertCard(
     hearing: UpcomingHearingUiModel,
-    onUpdateClick: () -> Unit
+    onUpdateClick: () -> Unit,
+    onAttachClick: () -> Unit = {}
 ) {
     val borderColor = if (hearing.isOverdueMinutes) {
         Color(0xFFC53030)
@@ -492,6 +506,12 @@ fun HearingAlertCard(
                         fontSize = 12.sp,
                         maxLines = 1
                     )
+                }
+                Button(
+                    onClick = onAttachClick,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("إرفاق", fontSize = 12.sp)
                 }
             }
             if (hearing.isOverdueMinutes) {

@@ -125,8 +125,8 @@ class MainActivity : FragmentActivity() {
                         )
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
-                            onAddNewCase = { num, yr, client, court, judge, subj ->
-                                viewModel.createAndSaveCase(num, yr, client, court, judge, subj)
+                            onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
+        viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
                             },
                             onSelectCase = { caseId ->
                                 selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
@@ -187,11 +187,11 @@ class MainActivity : FragmentActivity() {
                             HearingsAndDeadlinesScreen(
                                 cases = liveCases,
                                 hearings = filteredHearings,
-                                onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder ->
-                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder)
+                                onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder, court, circuit ->
+                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder, court, circuit)
                                 },
-                                onUpdateMinutes = { hId, dec, cat ->
-                                    viewModel.updateRealHearingMinutes(hId, dec, cat)
+                                onAttachDocument = { hId, cId, uri ->
+                                    viewModel.attachDocumentToHearing(hId, cId, uri)
                                 },
                                 onToolbarAction = { action ->
                                     if (action == "BACK") {

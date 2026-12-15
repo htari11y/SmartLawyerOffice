@@ -38,7 +38,8 @@ class SmartLawyerRepository(private val context: Context) {
         courtName: String,
         judgeName: String,
         subject: String,
-        agreedFees: Double = 0.0
+        opponentsInfo: String = "",
+    agreedFees: Double = 0.0
     ): Long = withContext(Dispatchers.IO) {
         val existingClient = clientDao.findClientByName(clientName.trim())
         val clientId = existingClient?.clientId ?: run {
@@ -66,7 +67,7 @@ class SmartLawyerRepository(private val context: Context) {
                 caseType = "مدني/تجاري",
                 subject = subject.trim(),
                 litigationStage = "ابتدائي",
-                opponentsInfo = "",
+                opponentsInfo = opponentsInfo.trim(),
                 status = "متداولة",
                 agreedFees = agreedFees,
                 archiveFolderPath = caseDir.absolutePath
