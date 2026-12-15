@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartlawyer.office.ui.components.SmartLawyerActionToolbar
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 data class CaseUiItem(
     val caseId: Long,
@@ -64,6 +68,7 @@ data class CaseUiItem(
 @Composable
 fun CasesAndClientsScreen(
     cases: List<CaseUiItem>,
+    clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
     onAddNewCase: (number: String, year: String, client: String, court: String, judge: String, subject: String, opponents: String) -> Unit,
     onSelectCase: (Long) -> Unit,
     onToolbarAction: (String) -> Unit,
@@ -90,6 +95,7 @@ fun CasesAndClientsScreen(
 
     if (showAddDialog) {
         AddCaseDialog(
+            clients = clients,
             onDismiss = { showAddDialog = false },
             onConfirm = { number, year, client, court, judge, subject, opponents ->
                 onAddNewCase(number, year, client, court, judge, subject, opponents)
@@ -294,12 +300,14 @@ fun CasesAndClientsScreen(
 
 @Composable
 private fun AddCaseDialog(
+    clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (String, String, String, String, String, String, String) -> Unit
 ) {
     var caseNumber by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("2026") }
     var clientName by remember { mutableStateOf("") }
+    var clientDropdownExpanded by remember { mutableStateOf(false) }
     var courtName by remember { mutableStateOf("") }
         var opponentsInfo by remember { mutableStateOf("") }
 var judgeName by remember { mutableStateOf("") }
@@ -328,12 +336,41 @@ var judgeName by remember { mutableStateOf("") }
                         isError = year.isNotBlank() && !validYear
                     )
                 }
-                OutlinedTextField(
-                    value = clientName,
-                    onValueChange = { clientName = it },
-                    label = { Text("اسم الموكل") },
-                    singleLine = true
-                )
+                ExposedDropdownMenuBox(
+                    expanded = clientDropdownExpanded,
+                    onExpandedChange = {
+                        if (clients.isNotEmpty()) clientDropdownExpanded = !clientDropdownExpanded
+                    }
+                ) {
+                    OutlinedTextField(
+                        value = clientName,
+                        onValueChange = { clientName = it },
+                        label = { Text("اسم الموكل") },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        trailingIcon = {
+                            if (clients.isNotEmpty()) {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = clientDropdownExpanded)
+                            }
+                        },
+                        singleLine = true
+                    )
+                    if (clients.isNotEmpty()) {
+                        ExposedDropdownMenu(
+                            expanded = clientDropdownExpanded,
+                            onDismissRequest = { clientDropdownExpanded = false }
+                        ) {
+                            clients.forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text(c.fullName) },
+                                    onClick = {
+                                        clientName = c.fullName
+                                        clientDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = courtName,
                     onValueChange = { courtName = it },
