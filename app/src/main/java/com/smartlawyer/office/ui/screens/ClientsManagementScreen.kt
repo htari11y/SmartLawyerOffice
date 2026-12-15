@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 
 @Composable
 fun ClientsManagementScreen(
@@ -218,7 +220,7 @@ private fun ClientFormDialog(
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = { primaryContactPicker.launch(null) }) {
-                            Icon(androidx.compose.material.icons.Icons.Default.Phone, contentDescription = "جلب من جهات الاتصال")
+                            Icon(androidx.compose.material.icons.Icons.Default.Call, contentDescription = "جلب من جهات الاتصال")
                         }
                     }
                 )
@@ -229,7 +231,7 @@ private fun ClientFormDialog(
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = { secondaryContactPicker.launch(null) }) {
-                            Icon(androidx.compose.material.icons.Icons.Default.Phone, contentDescription = "جلب من جهات الاتصال")
+                            Icon(androidx.compose.material.icons.Icons.Default.Call, contentDescription = "جلب من جهات الاتصال")
                         }
                     }
                 )
