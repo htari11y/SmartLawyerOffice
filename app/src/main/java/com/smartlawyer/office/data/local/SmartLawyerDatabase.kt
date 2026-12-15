@@ -86,7 +86,11 @@ data class HearingEntity(
     val isAlarmDismissed: Boolean = false,
     val postponementReason: String? = null,
     val resultRecordedAt: Long? = null,
-    val previousHearingId: Long? = null
+    val previousHearingId: Long? = null,
+    val minutes: String? = null,
+    val courtName: String? = null,
+    val judicialCircuit: String? = null,
+    val reminderAt: Long? = null
 )
 
 @Entity(
@@ -106,7 +110,7 @@ data class FinancialTransactionEntity(
 
 @Entity(
     tableName = "archived_documents",
-    indices = [Index("caseId"), Index("clientId"), Index("docCategory")]
+    indices = [Index("caseId"), Index("clientId"), Index("docCategory"), Index("hearingId")]
 )
 data class DocumentEntity(
     @PrimaryKey(autoGenerate = true) val docId: Long = 0,
@@ -119,7 +123,8 @@ data class DocumentEntity(
     val extractedText: String,
     val tags: String,
     val version: Int = 1,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val hearingId: Long? = null
 )
 
 @Entity(tableName = "library_chunks", indices = [Index("country")])
@@ -273,7 +278,7 @@ interface LibraryDao {
         ClientAuditLogEntity::class,
         HearingAuditLogEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
@@ -297,7 +302,7 @@ abstract class SmartLawyerDatabase : RoomDatabase() {
                     "smart_lawyer_office.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                 INSTANCE = instance
                 instance

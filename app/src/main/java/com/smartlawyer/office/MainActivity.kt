@@ -39,6 +39,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                9001
+            )
+        }
+
         val securityManager = SecurityAndBackupManager(this)
         val docPrinter = DocumentConverterAndPrinter(this)
 
@@ -177,8 +187,8 @@ class MainActivity : FragmentActivity() {
                             HearingsAndDeadlinesScreen(
                                 cases = liveCases,
                                 hearings = filteredHearings,
-                                onScheduleHearing = { cId, cNum, cl, dMs, t, law ->
-                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law)
+                                onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder ->
+                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder)
                                 },
                                 onUpdateMinutes = { hId, dec, cat ->
                                     viewModel.updateRealHearingMinutes(hId, dec, cat)

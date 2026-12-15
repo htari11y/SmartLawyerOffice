@@ -99,8 +99,22 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String) {
+    fun scheduleRealHearing(caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val parsedReminderTime = try {
+                java.time.LocalTime.parse(reminderTime.trim())
+            } catch (_: Exception) {
+                _uiState.update { it.copy(statusMessage = "وقت التنبيه غير صحيح؛ استخدم صيغة HH:mm مثل 17:00") }
+                return@launch
+            }
+            val hearingLocalDate = java.time.Instant.ofEpochMilli(dateMillis)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+            val reminderAtMillis = java.time.LocalDateTime.of(hearingLocalDate, parsedReminderTime)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+
             val hId = db.hearingDao().insertHearing(
                 HearingEntity(
                     caseId = caseId,
@@ -110,12 +124,13 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     decisionCategory = "قادمة",
                     nextHearingDate = null,
                     attendingLawyer = lawyer,
+                    reminderAt = reminderAtMillis,
                     notes = null
                 )
             )
-            alarmScheduler.scheduleFivePmAlert(hId, dateMillis, caseNum, client)
+            alarmScheduler.scheduleAlert(hId, reminderAtMillis)
             refreshDashboardData()
-            _uiState.update { it.copy(statusMessage = "تمت جدولة الجلسة وتفعيل منبه الساعة 5:00 مساءً") }
+            _uiState.update { it.copy(statusMessage = "تمت جدولة الجلسة وتفعيل التنبيه في الوقت المحدد") }
         }
     }
 

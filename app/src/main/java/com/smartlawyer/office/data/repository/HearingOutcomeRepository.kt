@@ -7,15 +7,18 @@ import com.smartlawyer.office.domain.alarm.HearingAlarmScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 data class HearingOutcomeInput(
     val hearingId: Long,
     val status: String,
-    val decisionAndMinutes: String,
+    val minutes: String,
+    val courtDecision: String,
     val nextHearingIsoDate: String,
-    val postponementReason: String
+    val postponementReason: String,
+    val reminderTime: String = "17:00"
 )
 
 data class HearingOutcomeResult(
@@ -31,90 +34,128 @@ class HearingOutcomeRepository(private val context: Context) {
     fun parseIsoDateOrNull(raw: String): LocalDate? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
-        return try {
-            LocalDate.parse(trimmed)
-        } catch (_: DateTimeParseException) {
-            null
-        }
+        return try { LocalDate.parse(trimmed) }
+        catch (_: DateTimeParseException) { null }
     }
 
-    suspend fun saveHearingOutcome(input: HearingOutcomeInput): Result<HearingOutcomeResult> = withContext(Dispatchers.IO) {
-        try {
-            require(input.status in HearingStatuses.ALL) { "حالة الجلسة غير صالحة." }
-            val nextRaw = input.nextHearingIsoDate.trim()
-            val parsedNextDate: LocalDate? = if (nextRaw.isNotEmpty()) {
-                parseIsoDateOrNull(nextRaw) ?: return@withContext Result.failure(
-                    IllegalArgumentException("صيغة الموعد القادم غير صالحة. استخدم YYYY-MM-DD.")
-                )
-            } else {
-                null
-            }
+    suspend fun saveHearingOutcome(input: HearingOutcomeInput): Result<HearingOutcomeResult> =
+        withContext(Dispatchers.IO) {
+            try {
+                require(input.status in HearingStatuses.ALL) {
+                    "حالة الجلسة غير صالحة."
+                }
 
-            val existing = hearingDao.getHearingWithCaseAndClient(input.hearingId)
-                ?: return@withContext Result.failure(IllegalArgumentException("تعذّر العثور على سجل الجلسة."))
-            val current = existing.hearing
-            val now = System.currentTimeMillis()
-            val nextMillis = parsedNextDate?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
-            val reasonClean = input.postponementReason.trim().takeIf { it.isNotEmpty() }
+                val nextRaw = input.nextHearingIsoDate.trim()
+                val parsedNextDate = if (nextRaw.isNotEmpty()) {
+                    parseIsoDateOrNull(nextRaw) ?: return@withContext Result.failure(
+                        IllegalArgumentException("صيغة الموعد القادم غير صالحة. استخدم YYYY-MM-DD.")
+                    )
+                } else null
 
-            var createdNextId: Long? = null
-            db.withTransaction {
-                if (current.isMinutesUpdated) {
+                if (input.status == HearingStatuses.POSTPONED && parsedNextDate == null) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("يجب تحديد الموعد الجديد عند تأجيل الجلسة.")
+                    )
+                }
+
+                val existing = hearingDao.getHearingWithCaseAndClient(input.hearingId)
+                    ?: return@withContext Result.failure(
+                        IllegalArgumentException("تعذّر العثور على سجل الجلسة.")
+                    )
+
+                val current = existing.hearing
+                val now = System.currentTimeMillis()
+                val nextMillis = parsedNextDate
+                    ?.atStartOfDay(ZoneId.systemDefault())
+                    ?.toInstant()?.toEpochMilli()
+
+                val reminderTime = try {
+                    LocalTime.parse(input.reminderTime.trim())
+                } catch (_: Exception) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("وقت التنبيه غير صالح. استخدم HH:mm.")
+                    )
+                }
+                val reminderAtMillis = parsedNextDate
+                    ?.atTime(reminderTime)
+                    ?.atZone(ZoneId.systemDefault())
+                    ?.toInstant()?.toEpochMilli()
+
+                val reasonClean = input.postponementReason.trim()
+                    .takeIf { it.isNotEmpty() }
+
+                var createdNextId: Long? = null
+
+                db.withTransaction {
                     val changes = listOf(
                         Triple("حالة الجلسة", current.decisionCategory, input.status),
-                        Triple("المحضر والقرار", current.courtDecision, input.decisionAndMinutes.trim()),
-                        Triple("سبب التأجيل", current.postponementReason, reasonClean)
+                        Triple("محضر الجلسة", current.minutes, input.minutes.trim()),
+                        Triple("قرار المحكمة", current.courtDecision, input.courtDecision.trim()),
+                        Triple("سبب التأجيل", current.postponementReason, reasonClean),
+                        Triple("الموعد القادم", current.nextHearingDate?.toString(), nextMillis?.toString())
                     )
-                    for ((field, oldV, newV) in changes) {
-                        if (oldV != newV) {
+
+                    changes.forEach { (field, oldValue, newValue) ->
+                        if (oldValue != newValue) {
                             hearingDao.insertHearingAuditLog(
-                                HearingAuditLogEntity(hearingId = current.hearingId, fieldName = field, oldValue = oldV, newValue = newV, changedAt = now)
+                                HearingAuditLogEntity(
+                                    hearingId = current.hearingId,
+                                    fieldName = field,
+                                    oldValue = oldValue,
+                                    newValue = newValue,
+                                    changedAt = now
+                                )
                             )
                         }
                     }
-                }
 
-                // حفظ الجلسة الحالية وتاريخها ومحضرها دون استبدالها بموعد مستقبلي
-                hearingDao.insertHearing(
-                    current.copy(
-                        decisionCategory = input.status,
-                        courtDecision = input.decisionAndMinutes.trim(),
-                        nextHearingDate = nextMillis,
-                        postponementReason = reasonClean,
-                        resultRecordedAt = now,
-                        isMinutesUpdated = true,
-                        isAlarmDismissed = true
-                    )
-                )
-
-                // إنشاء سجل جلسة جديدة مستقل مرتبط بالقضية وبالجلسة السابقة عند وجود موعد قادم
-                if (nextMillis != null) {
-                    createdNextId = hearingDao.insertHearing(
-                        HearingEntity(
-                            caseId = current.caseId,
-                            hearingDate = nextMillis,
-                            hearingTime = current.hearingTime,
-                            courtDecision = null,
-                            decisionCategory = "قادمة",
-                            nextHearingDate = null,
-                            attendingLawyer = current.attendingLawyer,
-                            notes = reasonClean,
-                            isMinutesUpdated = false,
-                            isAlarmDismissed = false,
-                            previousHearingId = current.hearingId
+                    // تحديث نتيجة الجلسة الحالية مع الاحتفاظ بسجلها التاريخي.
+                    hearingDao.insertHearing(
+                        current.copy(
+                            minutes = input.minutes.trim(),
+                            courtDecision = input.courtDecision.trim(),
+                            decisionCategory = input.status,
+                            nextHearingDate = nextMillis,
+                            postponementReason = reasonClean,
+                            resultRecordedAt = now,
+                            isMinutesUpdated = true,
+                            isAlarmDismissed = true
                         )
                     )
-                }
-            }
 
-            alarmScheduler.cancelAlert(current.hearingId)
-            val newId = createdNextId
-            if (newId != null && nextMillis != null) {
-                alarmScheduler.scheduleFivePmAlert(newId, nextMillis, existing.caseNumber, existing.clientName)
+                    // التأجيل ينشئ جلسة جديدة ولا يستبدل الجلسة السابقة.
+                    if (nextMillis != null) {
+                        createdNextId = hearingDao.insertHearing(
+                            HearingEntity(
+                                caseId = current.caseId,
+                                hearingDate = nextMillis,
+                                hearingTime = current.hearingTime,
+                                courtDecision = null,
+                                decisionCategory = "قادمة",
+                                nextHearingDate = null,
+                                attendingLawyer = current.attendingLawyer,
+                                notes = reasonClean,
+                                isMinutesUpdated = false,
+                                isAlarmDismissed = false,
+                                previousHearingId = current.hearingId,
+                                courtName = current.courtName,
+                                judicialCircuit = current.judicialCircuit,
+                                reminderAt = reminderAtMillis
+                            )
+                        )
+                    }
+                }
+
+                alarmScheduler.cancelAlert(current.hearingId)
+
+                val newId = createdNextId
+                if (newId != null && nextMillis != null) {
+                    reminderAtMillis?.let { alarmScheduler.scheduleAlert(newId, it) }
+                }
+
+                Result.success(HearingOutcomeResult(current.hearingId, createdNextId))
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-            Result.success(HearingOutcomeResult(current.hearingId, createdNextId))
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 }

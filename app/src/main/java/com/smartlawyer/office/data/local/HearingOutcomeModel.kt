@@ -13,8 +13,10 @@ object HearingStatuses {
     const val STRUCK_OFF = "شُطبت"
     const val RESERVED_FOR_JUDGMENT = "حُجزت للحكم"
     const val JUDGMENT_ISSUED = "صدر الحكم"
+    const val EXCLUDED = "استبعاد"
+    const val FOR_REVIEW = "للإطلاع"
 
-    val ALL = listOf(HELD, POSTPONED, STRUCK_OFF, RESERVED_FOR_JUDGMENT, JUDGMENT_ISSUED)
+    val ALL = listOf(HELD, POSTPONED, EXCLUDED, STRUCK_OFF, FOR_REVIEW, RESERVED_FOR_JUDGMENT, JUDGMENT_ISSUED)
 }
 
 @Entity(
@@ -43,5 +45,17 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("ALTER TABLE hearings ADD COLUMN previousHearingId INTEGER")
         db.execSQL("CREATE TABLE IF NOT EXISTS hearing_audit_logs (logId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, hearingId INTEGER NOT NULL, fieldName TEXT NOT NULL, oldValue TEXT, newValue TEXT, changedAt INTEGER NOT NULL, FOREIGN KEY(hearingId) REFERENCES hearings(hearingId) ON UPDATE NO ACTION ON DELETE CASCADE)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_hearing_audit_logs_hearingId ON hearing_audit_logs(hearingId)")
+    }
+}
+
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE hearings ADD COLUMN minutes TEXT")
+        db.execSQL("ALTER TABLE hearings ADD COLUMN courtName TEXT")
+        db.execSQL("ALTER TABLE hearings ADD COLUMN judicialCircuit TEXT")
+        db.execSQL("ALTER TABLE hearings ADD COLUMN reminderAt INTEGER")
+        db.execSQL("ALTER TABLE archived_documents ADD COLUMN hearingId INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_archived_documents_hearingId ON archived_documents(hearingId)")
     }
 }

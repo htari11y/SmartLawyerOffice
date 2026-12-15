@@ -1,35 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <application
-        android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="مكتب المحامي الذكي"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.SmartLawyerOffice">
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
+    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="مكتب المحامي الذكي" android:supportsRtl="true" android:theme="@style/Theme.SmartLawyerOffice">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".domain.alarm.HearingAlarmReceiver"
-            android:exported="false" />
-        <receiver
-            android:name=".domain.alarm.RebootReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-    </application>
+        <receiver android:name=".domain.alarm.HearingAlertReceiver" android:exported="false" /><receiver android:name=".domain.alarm.DismissAlertReceiver" android:exported="false" /></application>
 </manifest>

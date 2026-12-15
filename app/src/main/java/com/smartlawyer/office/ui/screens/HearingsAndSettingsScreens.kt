@@ -21,7 +21,7 @@ import java.time.format.DateTimeFormatter
 fun HearingsAndDeadlinesScreen(
     cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
-    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String) -> Unit,
+    onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderTime: String) -> Unit,
     onUpdateMinutes: (hearingId: Long, decision: String, category: String) -> Unit,
     onToolbarAction: (String) -> Unit
 ) {
@@ -51,6 +51,7 @@ fun HearingsAndDeadlinesScreen(
             )
         }
         var timeStr by remember { mutableStateOf("09:00 ص") }
+        var reminderTimeStr by remember { mutableStateOf("17:00") }
         var lawyerStr by remember { mutableStateOf("المحامي الأصيل") }
 
         val dateLabel = remember(dateMillis) {
@@ -60,7 +61,7 @@ fun HearingsAndDeadlinesScreen(
 
         AlertDialog(
             onDismissRequest = { showAddHearing = false },
-            title = { Text("جدولة جلسة جديدة وتفعيل منبه 5:00 م") },
+            title = { Text("جدولة جلسة جديدة وتحديد وقت التنبيه") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("القضية", fontWeight = FontWeight.Bold)
@@ -130,6 +131,13 @@ fun HearingsAndDeadlinesScreen(
                     )
 
                     OutlinedTextField(
+                        value = reminderTimeStr,
+                        onValueChange = { reminderTimeStr = it },
+                        label = { Text("وقت التنبيه (HH:mm)") },
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
                         value = lawyerStr,
                         onValueChange = { lawyerStr = it },
                         label = { Text("المحامي الحاضر") },
@@ -148,7 +156,8 @@ fun HearingsAndDeadlinesScreen(
                                 item.clientName,
                                 dateMillis,
                                 timeStr,
-                                lawyerStr
+                                lawyerStr,
+                                reminderTimeStr.trim()
                             )
                             showAddHearing = false
                         }
@@ -170,13 +179,15 @@ fun HearingsAndDeadlinesScreen(
         val outcomeRepo = remember { com.smartlawyer.office.data.repository.HearingOutcomeRepository(ctx) }
         val scope = rememberCoroutineScope()
         var status by remember { mutableStateOf(com.smartlawyer.office.data.local.HearingStatuses.HELD) }
-        var decisionText by remember { mutableStateOf("") }
+        var minutesText by remember { mutableStateOf("") }
+        var courtDecisionText by remember { mutableStateOf("") }
         var nextDateText by remember { mutableStateOf("") }
+        var reminderTimeText by remember { mutableStateOf("17:00") }
         var postponeReason by remember { mutableStateOf("") }
         var validationError by remember { mutableStateOf<String?>(null) }
         var isSaving by remember { mutableStateOf(false) }
 
-        val mentionsPostpone = decisionText.contains("تأجيل") || decisionText.contains("التأجيل")
+        val mentionsPostpone = minutesText.contains("تأجيل") || minutesText.contains("التأجيل") || courtDecisionText.contains("تأجيل")
         val showPostponeFields = status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED || mentionsPostpone
 
         AlertDialog(
@@ -196,13 +207,20 @@ fun HearingsAndDeadlinesScreen(
                         }
                     }
                     OutlinedTextField(
-                        value = decisionText,
-                        onValueChange = { decisionText = it; validationError = null },
-                        label = { Text("المحضر والقرار") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (showPostponeFields) {
+                                value = minutesText,
+                                onValueChange = { minutesText = it; validationError = null },
+                                label = { Text("محضر الجلسة") },
+                                minLines = 3,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = courtDecisionText,
+                                onValueChange = { courtDecisionText = it; validationError = null },
+                                label = { Text("قرار المحكمة") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (showPostponeFields) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = nextDateText,
@@ -225,6 +243,13 @@ fun HearingsAndDeadlinesScreen(
                                 ).show()
                             }) { Text("اختيار") }
                         }
+                        OutlinedTextField(
+                            value = reminderTimeText,
+                            onValueChange = { reminderTimeText = it; validationError = null },
+                            label = { Text("وقت التنبيه (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         OutlinedTextField(
                             value = postponeReason,
                             onValueChange = { postponeReason = it },
@@ -251,16 +276,18 @@ fun HearingsAndDeadlinesScreen(
                             val res = outcomeRepo.saveHearingOutcome(
                                 com.smartlawyer.office.data.repository.HearingOutcomeInput(
                                     hearingId = item.hearingId,
-                                    status = status,
-                                    decisionAndMinutes = decisionText,
-                                    nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
-                                    postponementReason = if (showPostponeFields) postponeReason else ""
+                                        status = status,
+                                        minutes = minutesText,
+                                        courtDecision = courtDecisionText,
+                                        nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
+                                        postponementReason = if (showPostponeFields) postponeReason else "",
+                                        reminderTime = reminderTimeText.trim()
                                 )
                             )
                             isSaving = false
                             if (res.isSuccess) {
                                 android.widget.Toast.makeText(ctx, "تم حفظ نتيجة الجلسة بنجاح", android.widget.Toast.LENGTH_SHORT).show()
-                                onUpdateMinutes(item.hearingId, decisionText, status)
+                                onUpdateMinutes(item.hearingId, courtDecisionText, status)
                                 selectedHearingForUpdate = null
                             } else {
                                 validationError = res.exceptionOrNull()?.message ?: "تعذّر حفظ نتيجة الجلسة."

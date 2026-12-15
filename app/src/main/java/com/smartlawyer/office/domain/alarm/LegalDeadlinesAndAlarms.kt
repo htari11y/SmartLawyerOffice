@@ -1,10 +1,17 @@
 package com.smartlawyer.office.domain.alarm
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import com.smartlawyer.office.MainActivity
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -12,9 +19,17 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 object LegalDeadlineEngine {
-    fun calculateDeadline(startDate: LocalDate, statutoryDays: Int, publicHolidays: Set<LocalDate> = emptySet()): LocalDate {
+    fun calculateDeadline(
+        startDate: LocalDate,
+        statutoryDays: Int,
+        publicHolidays: Set<LocalDate> = emptySet()
+    ): LocalDate {
         var deadline = startDate.plusDays(statutoryDays.toLong())
-        while (deadline.dayOfWeek == DayOfWeek.FRIDAY || deadline.dayOfWeek == DayOfWeek.SATURDAY || publicHolidays.contains(deadline)) {
+        while (
+            deadline.dayOfWeek == DayOfWeek.FRIDAY ||
+            deadline.dayOfWeek == DayOfWeek.SATURDAY ||
+            publicHolidays.contains(deadline)
+        ) {
             deadline = deadline.plusDays(1)
         }
         return deadline
@@ -22,40 +37,149 @@ object LegalDeadlineEngine {
 }
 
 class HearingAlarmScheduler(private val context: Context) {
-    private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    private val alarmManager =
+        context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    fun scheduleFivePmAlert(hearingId: Long, hearingDateMillis: Long, caseNumber: String, clientName: String) {
-        val date = Instant.ofEpochMilli(hearingDateMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-        val triggerMillis = date.atTime(LocalTime.of(17, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val intent = Intent(context, HearingAlertReceiver::class.java).apply {
-            action = "com.smartlawyer.office.ACTION_CHECK_HEARING_MINUTES"
-            putExtra("HEARING_ID", hearingId)
-        }
-        val pi = PendingIntent.getBroadcast(context, hearingId.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        alarmManager.cancel(pi)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+    fun scheduleFivePmAlert(
+        hearingId: Long,
+        hearingDateMillis: Long,
+        caseNumber: String,
+        clientName: String
+    ) {
+        val date = Instant.ofEpochMilli(hearingDateMillis)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        val trigger = date.atTime(LocalTime.of(17, 0))
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        scheduleAlert(hearingId, trigger)
     }
 
-    fun cancelAlert(hearingId: Long) {
+    fun scheduleAlert(hearingId: Long, triggerAtMillis: Long) {
         val intent = Intent(context, HearingAlertReceiver::class.java).apply {
-            action = "com.smartlawyer.office.ACTION_CHECK_HEARING_MINUTES"
-            putExtra("HEARING_ID", hearingId)
+            action = ACTION_HEARING_ALERT
+            putExtra(EXTRA_HEARING_ID, hearingId)
         }
-        val pi = PendingIntent.getBroadcast(
+        val pending = PendingIntent.getBroadcast(
             context,
             hearingId.toInt(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.cancel(pi)
-        pi.cancel()
+        alarmManager.cancel(pending)
+        val trigger = maxOf(triggerAtMillis, System.currentTimeMillis() + 1000L)
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            trigger,
+            pending
+        )
+    }
+
+    fun cancelAlert(hearingId: Long) {
+        val intent = Intent(context, HearingAlertReceiver::class.java).apply {
+            action = ACTION_HEARING_ALERT
+            putExtra(EXTRA_HEARING_ID, hearingId)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            hearingId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pending)
+        pending.cancel()
+    }
+
+    companion object {
+        const val ACTION_HEARING_ALERT =
+            "com.smartlawyer.office.ACTION_CHECK_HEARING_MINUTES"
+        const val EXTRA_HEARING_ID = "HEARING_ID"
     }
 }
 
 class HearingAlertReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {}
+    override fun onReceive(context: Context, intent: Intent) {
+        val hearingId = intent.getLongExtra(
+            HearingAlarmScheduler.EXTRA_HEARING_ID, -1L
+        )
+        if (hearingId < 0L) return
+
+        val manager = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        val channelId = "hearing_reminders"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "تنبيهات الجلسات",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تذكير بمواعيد الجلسات ومراجعة محاضرها"
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            hearingId.toInt(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissIntent = Intent(context, DismissAlertReceiver::class.java).apply {
+            action = "com.smartlawyer.office.ACTION_DISMISS_HEARING_ALERT"
+            putExtra(HearingAlarmScheduler.EXTRA_HEARING_ID, hearingId)
+        }
+        val dismissPending = PendingIntent.getBroadcast(
+            context,
+            hearingId.toInt(),
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = Notification.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("تذكير بموعد جلسة")
+            .setContentText("يرجى مراجعة بيانات الجلسة ومحضرها.")
+            .setStyle(
+                Notification.BigTextStyle().bigText(
+                    "حان موعد التذكير بالجلسة رقم $hearingId. " +
+                        "افتح التطبيق لمراجعة بيانات الجلسة."
+                )
+            )
+            .setContentIntent(openPending)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "إغلاق التنبيه",
+                dismissPending
+            )
+            .build()
+
+        manager.notify(hearingId.toInt(), notification)
+    }
 }
 
 class DismissAlertReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {}
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getLongExtra(
+            HearingAlarmScheduler.EXTRA_HEARING_ID, -1L
+        )
+        if (id >= 0L) {
+            val manager = context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            ) as NotificationManager
+            manager.cancel(id.toInt())
+        }
+    }
 }
