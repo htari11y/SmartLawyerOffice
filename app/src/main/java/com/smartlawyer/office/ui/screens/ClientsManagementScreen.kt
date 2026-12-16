@@ -260,6 +260,7 @@ private fun ClientFormDialog(
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("إلغاء") } }
     )
+}
 
 /** يستخرج رقم هاتف من URI جهة اتصال — بعدة استراتيجيات. */
 private fun resolvePhoneFromUri(
