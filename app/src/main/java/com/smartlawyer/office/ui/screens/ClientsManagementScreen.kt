@@ -149,36 +149,16 @@ private fun ClientFormDialog(
         contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
     ) { uri: android.net.Uri? ->
         if (uri != null) {
-            runCatching {
-                clientDialogContext.contentResolver.query(
-                    uri,
-                    arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    null, null, null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val number = cursor.getString(0).replace(Regex("[^0-9+]"), "")
-                        if (number.isNotBlank()) phone = number
-                    }
-                }
-            }
+            val number = resolvePhoneFromUri(clientDialogContext, uri)
+            if (!number.isNullOrBlank()) phone = number
         }
     }
     val secondaryContactPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
     ) { uri: android.net.Uri? ->
         if (uri != null) {
-            runCatching {
-                clientDialogContext.contentResolver.query(
-                    uri,
-                    arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    null, null, null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val number = cursor.getString(0).replace(Regex("[^0-9+]"), "")
-                        if (number.isNotBlank()) secondaryPhone = number
-                    }
-                }
-            }
+            val number = resolvePhoneFromUri(clientDialogContext, uri)
+            if (!number.isNullOrBlank()) secondaryPhone = number
         }
     }
     var email by remember { mutableStateOf(initial?.email ?: "") }
@@ -279,4 +259,67 @@ private fun ClientFormDialog(
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("إلغاء") } }
     )
+
+/** يستخرج رقم هاتف من URI جهة اتصال — بعدة استراتيجيات. */
+private fun resolvePhoneFromUri(
+    context: android.content.Context,
+    uri: android.net.Uri
+): String? {
+    val cr = context.contentResolver
+
+    // (1) استخراج contactId
+    var contactId: String? = null
+    runCatching {
+        cr.query(
+            uri,
+            arrayOf(android.provider.ContactsContract.Contacts._ID),
+            null, null, null
+        )?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
+                if (idx >= 0) contactId = c.getString(idx)
+            }
+        }
+    }
+
+    // (2) استعلام Phone.CONTENT_URI بـ contactId
+    if (!contactId.isNullOrBlank()) {
+        runCatching {
+            cr.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                arrayOf(contactId),
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    if (idx >= 0) {
+                        val raw = c.getString(idx)
+                        if (!raw.isNullOrBlank()) return raw.replace(Regex("[^0-9+]"), "")
+                    }
+                }
+            }
+        }
+    }
+
+    // (3) استعلام Data.CONTENT_URI كبديل
+    if (!contactId.isNullOrBlank()) {
+        runCatching {
+            cr.query(
+                android.provider.ContactsContract.Data.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Data.DATA1),
+                "${android.provider.ContactsContract.Data.CONTACT_ID} = ? AND ${android.provider.ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(contactId, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val raw = c.getString(0)
+                    if (!raw.isNullOrBlank()) return raw.replace(Regex("[^0-9+]"), "")
+                }
+            }
+        }
+    }
+
+    return null
 }
