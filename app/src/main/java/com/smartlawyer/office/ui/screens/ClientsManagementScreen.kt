@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import android.provider.ContactsContract
 
 @Composable
 fun ClientsManagementScreen(
@@ -266,23 +267,42 @@ private fun resolvePhoneFromUri(
     uri: android.net.Uri
 ): String? {
     val cr = context.contentResolver
-
-    // (1) استخراج contactId
     var contactId: String? = null
+
+    // (1) الأفضل: ContactsContract.Contacts.lookupContact — متوافق مع جميع الأجهزة
     runCatching {
-        cr.query(
-            uri,
-            arrayOf(android.provider.ContactsContract.Contacts._ID),
-            null, null, null
-        )?.use { c ->
-            if (c.moveToFirst()) {
-                val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
-                if (idx >= 0) contactId = c.getString(idx)
+        val lookupUri = android.provider.ContactsContract.Contacts.lookupContact(cr, uri)
+        if (lookupUri != null) {
+            cr.query(
+                lookupUri,
+                arrayOf(android.provider.ContactsContract.Contacts._ID),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
+                    if (idx >= 0) contactId = c.getString(idx)
+                }
             }
         }
     }
 
-    // (2) استعلام Phone.CONTENT_URI بـ contactId
+    // (2) الاحتياطي: استعلام مباشر
+    if (contactId.isNullOrBlank()) {
+        runCatching {
+            cr.query(
+                uri,
+                arrayOf(android.provider.ContactsContract.Contacts._ID),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
+                    if (idx >= 0) contactId = c.getString(idx)
+                }
+            }
+        }
+    }
+
+    // (3) استعلام Phone.CONTENT_URI بـ contactId — النهج الموثوق
     if (!contactId.isNullOrBlank()) {
         runCatching {
             cr.query(
@@ -293,17 +313,16 @@ private fun resolvePhoneFromUri(
                 null
             )?.use { c ->
                 if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    if (idx >= 0) {
-                        val raw = c.getString(idx)
-                        if (!raw.isNullOrBlank()) return raw.replace(Regex("[^0-9+]"), "")
+                    val raw = c.getString(0)
+                    if (!raw.isNullOrBlank()) {
+                        return raw.replace(Regex("[^0-9+]"), "")
                     }
                 }
             }
         }
     }
 
-    // (3) استعلام Data.CONTENT_URI كبديل
+    // (4) استعلام Data.CONTENT_URI — للتوافق
     if (!contactId.isNullOrBlank()) {
         runCatching {
             cr.query(
@@ -315,7 +334,9 @@ private fun resolvePhoneFromUri(
             )?.use { c ->
                 if (c.moveToFirst()) {
                     val raw = c.getString(0)
-                    if (!raw.isNullOrBlank()) return raw.replace(Regex("[^0-9+]"), "")
+                    if (!raw.isNullOrBlank()) {
+                        return raw.replace(Regex("[^0-9+]"), "")
+                    }
                 }
             }
         }
