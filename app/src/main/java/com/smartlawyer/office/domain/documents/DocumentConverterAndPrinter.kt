@@ -235,48 +235,102 @@ class DocumentConverterAndPrinter(private val context: Context) {
         }
     }
 
-    fun printPdfDocument(jobName: String, pdfFile: File, config: PrintPageConfig) {
-        require(pdfFile.exists() && pdfFile.length() > 0L) { "ملف PDF غير موجود أو فارغ." }
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-        val adapter = object : PrintDocumentAdapter() {
-            override fun onLayout(
-                oldAttributes: PrintAttributes?,
-                newAttributes: PrintAttributes,
-                cancellationSignal: CancellationSignal?,
-                callback: LayoutResultCallback,
-                extras: Bundle?
-            ) {
-                if (cancellationSignal?.isCanceled == true) {
-                    callback.onLayoutCancelled()
-                    return
+    fun printPdfDocument(
+    jobName: String,
+    baseConfig: PrintPageConfig,
+    renderPdf: (PrintPageConfig, File) -> Unit
+) {
+    val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+
+    val adapter = object : PrintDocumentAdapter() {
+        private var renderedPdf: File? = null
+
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes,
+            cancellationSignal: CancellationSignal?,
+            callback: LayoutResultCallback,
+            extras: Bundle?
+        ) {
+            if (cancellationSignal?.isCanceled == true) {
+                callback.onLayoutCancelled()
+                return
+            }
+
+            try {
+                val media = newAttributes.mediaSize
+                    ?: throw IllegalStateException("تعذر تحديد مقاس الورق")
+
+                val width = (media.widthMils * 72f / 1000f).toInt()
+                val height = (media.heightMils * 72f / 1000f).toInt()
+                require(width > 0 && height > 0) { "مقاس الورق غير صالح" }
+
+                val selectedConfig = baseConfig.copy(
+                    pageWidthPoints = width,
+                    pageHeightPoints = height
+                )
+
+                renderedPdf?.let { it.delete() }
+
+                val output = File(
+                    context.cacheDir,
+                    "print_${System.currentTimeMillis()}.pdf"
+                )
+
+                renderPdf(selectedConfig, output)
+
+                check(output.exists() && output.length() > 0L) {
+                    "تعذر إنشاء ملف الطباعة"
                 }
+
+                renderedPdf = output
+
                 val info = PrintDocumentInfo.Builder("$jobName.pdf")
                     .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
                     .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
                     .build()
-                callback.onLayoutFinished(info, true)
-            }
 
-            override fun onWrite(
-                pages: Array<out PageRange>,
-                destination: ParcelFileDescriptor,
-                cancellationSignal: CancellationSignal?,
-                callback: WriteResultCallback
-            ) {
-                try {
-                    if (cancellationSignal?.isCanceled == true) {
-                        callback.onWriteCancelled()
-                        return
-                    }
-                    FileInputStream(pdfFile).use { input ->
-                        FileOutputStream(destination.fileDescriptor).use { output -> input.copyTo(output) }
-                    }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                } catch (error: Exception) {
-                    callback.onWriteFailed(error.message ?: "تعذرت كتابة ملف الطباعة")
-                }
+                callback.onLayoutFinished(info, true)
+            } catch (e: Exception) {
+                callback.onLayoutFailed(e.message ?: "تعذر تجهيز الطباعة")
             }
         }
-        printManager.print(jobName, adapter, null)
+
+        override fun onWrite(
+            pages: Array<out PageRange>,
+            destination: ParcelFileDescriptor,
+            cancellationSignal: CancellationSignal?,
+            callback: WriteResultCallback
+        ) {
+            try {
+                if (cancellationSignal?.isCanceled == true) {
+                    callback.onWriteCancelled()
+                    return
+                }
+
+                val pdf = renderedPdf
+                    ?: throw IllegalStateException("ملف الطباعة غير جاهز")
+
+                FileInputStream(pdf).use { input ->
+                    FileOutputStream(destination.fileDescriptor).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                    }
+                }
+
+                callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+            } catch (e: Exception) {
+                callback.onWriteFailed(e.message ?: "تعذرت كتابة ملف الطباعة")
+            }
+        }
+
+        override fun onFinish() {
+            renderedPdf?.let { it.delete() }
+            renderedPdf = null
+            super.onFinish()
+        }
     }
+
+    printManager.print(jobName, adapter, null)
+}
 }

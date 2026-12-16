@@ -333,10 +333,10 @@ class MainActivity : FragmentActivity() {
                                 Toast.makeText(this, "تم التصدير إلى Word: ${outFile.name}", Toast.LENGTH_LONG).show()
                             },
                             onExportPdfAndPrint = { title, body ->
-                                val pdfFile = File(cacheDir, "$title.pdf")
-val config = PrintPageConfig()
-docPrinter.renderLegalTextToPdf(title, body, config, pdfFile)
-docPrinter.printPdfDocument(title, pdfFile, config)
+                                val config = PrintPageConfig()
+    docPrinter.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+        docPrinter.renderLegalTextToPdf(title, body, selectedConfig, outputPdf)
+    }
 },
 onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
 )
@@ -415,10 +415,10 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
             return
         }
         runCatching {
-            val pdfFile = File(cacheDir, "legal_report_${System.currentTimeMillis()}.pdf")
             val config = PrintPageConfig()
-            printer.renderLegalTextToPdf(title, body, config, pdfFile)
-            printer.printPdfDocument(title, pdfFile, config)
+        printer.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+            printer.renderLegalTextToPdf(title, body, selectedConfig, outputPdf)
+        }
             Toast.makeText(this, "تم تجهيز التقرير؛ اختر الطابعة أو حفظ بصيغة PDF", Toast.LENGTH_LONG).show()
         }.onFailure { error ->
             Toast.makeText(this, error.message ?: "تعذرت معالجة ملف الطباعة", Toast.LENGTH_LONG).show()
@@ -441,10 +441,10 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
             return
         }
         runCatching {
-            val pdfFile = File(cacheDir, "legal_table_${System.currentTimeMillis()}.pdf")
             val config = PrintPageConfig()
-            printer.renderTableToPdf(title, headers, rows, config, pdfFile)
-            printer.printPdfDocument(title, pdfFile, config)
+        printer.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+            printer.renderTableToPdf(title, headers, rows, selectedConfig, outputPdf)
+        }
             Toast.makeText(this, "تم تجهيز الجدول؛ اختر الطابعة أو احفظ PDF", Toast.LENGTH_LONG).show()
         }.onFailure { error ->
             Toast.makeText(this, error.message ?: "تعذرت معالجة الطباعة", Toast.LENGTH_LONG).show()
