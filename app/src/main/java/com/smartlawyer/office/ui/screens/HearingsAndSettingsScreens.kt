@@ -561,10 +561,7 @@ fun HearingsAndDeadlinesScreen(
                                         selectedHearingIds = emptySet()
                                         hearingSelectionMode = false
                                     }) { Text("إلغاء") }
-                                    Button(
-                                        enabled = selectedHearingIds.isNotEmpty(),
-                                        onClick = { onPrintSelected(selectedHearingIds.toList()) }
-                                    ) { Text("طباعة") }
+
                                 }
                             }
                         }

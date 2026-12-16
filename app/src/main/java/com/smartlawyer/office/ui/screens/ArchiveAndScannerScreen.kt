@@ -68,10 +68,7 @@ fun ArchiveAndScannerScreen(
                             selectedDocIds = emptySet()
                             selectionMode = false
                         }) { Text("إلغاء") }
-                        Button(
-                            enabled = selectedDocIds.isNotEmpty(),
-                            onClick = { onPrintSelected(selectedDocIds.toList()) }
-                        ) { Text("طباعة") }
+
                     }
                 )
             } else {

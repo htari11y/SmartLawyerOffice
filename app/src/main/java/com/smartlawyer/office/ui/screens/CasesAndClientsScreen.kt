@@ -176,11 +176,7 @@ fun CasesAndClientsScreen(
                         selectedCaseIds = emptySet()
                         selectionMode = false
                     }) { Text("إلغاء") }
-                    Button(onClick = {
-                        onPrintSelected(selectedCaseIds.toList())
-                    }, enabled = selectedCaseIds.isNotEmpty()) {
-                        Text("طباعة")
-                    }
+
                 }
             }
 
