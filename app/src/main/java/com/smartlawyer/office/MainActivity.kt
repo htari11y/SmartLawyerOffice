@@ -166,6 +166,7 @@ class MainActivity : FragmentActivity() {
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
                             clients = liveClients,
+                                caseNumberFilter = selectedCaseNumberFilter,
                             onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
         viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
                             },
@@ -221,27 +222,11 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                         "HEARINGS" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-                            val filteredHearings = remember(liveHearings, selectedCaseNumberFilter) {
-                                val f = selectedCaseNumberFilter
-                                if (f.isNullOrBlank()) liveHearings
-                                else liveHearings.filter { it.caseNumber == f }
-                            }
-                            if (!selectedCaseNumberFilter.isNullOrBlank()) {
-                                androidx.compose.foundation.layout.Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("جلسات القضية رقم: $selectedCaseNumberFilter", fontWeight = FontWeight.Bold)
-                                    androidx.compose.material3.TextButton(onClick = { selectedCaseNumberFilter = null }) {
-                                        Text("عرض كل الجلسات")
-                                    }
-                                }
-                            }
-                            HearingsAndDeadlinesScreen(
+                        HearingsAndDeadlinesScreen(
                                 cases = liveCases,
-                                hearings = filteredHearings,
+                                hearings = liveHearings,
                                 clients = liveClients,
+                                caseNumberFilter = selectedCaseNumberFilter,
                                 onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder, court, circuit ->
                                     viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder, court, circuit)
                                 },

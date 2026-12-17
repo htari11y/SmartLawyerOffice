@@ -30,6 +30,7 @@ fun HearingsAndDeadlinesScreen(
     cases: List<CaseUiItem>,
     hearings: List<UpcomingHearingUiModel>,
     clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
+    caseNumberFilter: String? = null,
     onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) -> Unit,
     onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
     onToolbarAction: (String) -> Unit,
@@ -531,7 +532,12 @@ fun HearingsAndDeadlinesScreen(
             }
 
             val today = LocalDate.now()
-            val visibleHearings = hearings.filter { hearing ->
+            val sourceHearings = if (selectedFilter == "الكل" || caseNumberFilter.isNullOrBlank()) {
+                hearings
+            } else {
+                hearings.filter { it.caseNumber == caseNumberFilter }
+            }
+            val visibleHearings = sourceHearings.filter { hearing ->
                 val date = if (hearing.hearingDateMillis > 0L)
                     java.time.Instant.ofEpochMilli(hearing.hearingDateMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                 else LocalDate.MIN
