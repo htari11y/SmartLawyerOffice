@@ -166,7 +166,6 @@ class MainActivity : FragmentActivity() {
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
                             clients = liveClients,
-                                caseNumberFilter = selectedCaseNumberFilter,
                             onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
         viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
                             },
