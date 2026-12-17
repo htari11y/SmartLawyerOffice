@@ -62,12 +62,6 @@ class HearingOutcomeRepository(private val context: Context) {
                         IllegalArgumentException("يجب تحديد الموعد الجديد عند تأجيل الجلسة.")
                     )
                 }
-                if (input.status != HearingStatuses.POSTPONED && parsedNextDate != null) {
-                    return@withContext Result.failure(
-                        IllegalArgumentException("لا يمكن إنشاء موعد جديد إلا عند اختيار حالة تأجلت.")
-                    )
-                }
-
                 val existing = hearingDao.getHearingWithCaseAndClient(input.hearingId)
                     ?: return@withContext Result.failure(
                         IllegalArgumentException("تعذّر العثور على سجل الجلسة.")
@@ -75,9 +69,8 @@ class HearingOutcomeRepository(private val context: Context) {
 
                 val current = existing.hearing
                 val now = System.currentTimeMillis()
-                val nextMillis = if (input.status == HearingStatuses.POSTPONED) {
-                    parsedNextDate?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
-                } else null
+                val nextMillis = parsedNextDate
+                    ?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
 
                 val reminderTime = try {
                     LocalTime.parse(input.reminderTime.trim())
@@ -97,9 +90,9 @@ class HearingOutcomeRepository(private val context: Context) {
                     parseIsoDateOrNull(input.reminderIsoDate) ?: return@withContext Result.failure(
                         IllegalArgumentException("تاريخ التنبيه غير صالح. استخدم YYYY-MM-DD.")
                     )
-                } else if (input.status == HearingStatuses.POSTPONED) {
+                } else {
                     parsedNextDate
-                } else null
+                }
                 val reminderAtMillis = parsedReminderDate
                     ?.atTime(reminderTime)
                     ?.atZone(ZoneId.systemDefault())
@@ -163,7 +156,7 @@ class HearingOutcomeRepository(private val context: Context) {
                         )
                     )
 
-                    // التأجيل ينشئ جلسة جديدة ولا يستبدل الجلسة السابقة.
+                    // الموعد القادم ينشئ جلسة مرتبطة ولا يستبدل الجلسة السابقة.
                     if (nextMillis != null) {
                         if (linkedNext != null) {
                             hearingDao.updateHearing(

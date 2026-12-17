@@ -286,6 +286,8 @@ fun HearingsAndDeadlinesScreen(
         var isSaving by remember { mutableStateOf(false) }
 
         val showPostponeFields = status == com.smartlawyer.office.data.local.HearingStatuses.POSTPONED
+        val showNextAppointmentFields = showPostponeFields ||
+            status == com.smartlawyer.office.data.local.HearingStatuses.HELD
 
         AlertDialog(
             onDismissRequest = { if (!isSaving) selectedHearingForUpdate = null },
@@ -341,7 +343,7 @@ fun HearingsAndDeadlinesScreen(
                                 minLines = 2,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            if (showPostponeFields) {
+                            if (showNextAppointmentFields) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = nextDateText,
@@ -400,13 +402,15 @@ fun HearingsAndDeadlinesScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = postponeReason,
-                            onValueChange = { postponeReason = it },
-                            label = { Text("سبب التأجيل") },
-                            minLines = 2,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (showPostponeFields) {
+                            OutlinedTextField(
+                                value = postponeReason,
+                                onValueChange = { postponeReason = it },
+                                label = { Text("سبب التأجيل") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                     validationError?.let { err ->
                         Text(err, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
@@ -429,11 +433,11 @@ fun HearingsAndDeadlinesScreen(
                             validationError = "تاريخ الموعد القادم غير صالح (استخدم YYYY-MM-DD)."
                             return@Button
                         }
-                        if (showPostponeFields && outcomeRepo.parseIsoDateOrNull(reminderDateText) == null) {
+                        if (showNextAppointmentFields && nextDateText.trim().isNotEmpty() && reminderDateText.trim().isNotEmpty() && outcomeRepo.parseIsoDateOrNull(reminderDateText) == null) {
                             validationError = "تاريخ التنبيه غير صالح (استخدم YYYY-MM-DD)."
                             return@Button
                         }
-                        if (showPostponeFields && runCatching { java.time.LocalTime.parse(reminderTimeText.trim()) }.isFailure) {
+                        if (showNextAppointmentFields && nextDateText.trim().isNotEmpty() && runCatching { java.time.LocalTime.parse(reminderTimeText.trim()) }.isFailure) {
                             validationError = "وقت التنبيه غير صالح (استخدم HH:mm)."
                             return@Button
                         }
@@ -445,10 +449,10 @@ fun HearingsAndDeadlinesScreen(
                                         status = status,
                                         minutes = minutesText,
                                         courtDecision = courtDecisionText,
-                                        nextHearingIsoDate = if (showPostponeFields) nextDateText else "",
+                                        nextHearingIsoDate = if (showNextAppointmentFields) nextDateText else "",
                                         postponementReason = if (showPostponeFields) postponeReason else "",
                                         notes = notesText,
-                                        reminderIsoDate = if (showPostponeFields) reminderDateText.trim() else "",
+                                        reminderIsoDate = if (showNextAppointmentFields) reminderDateText.trim() else "",
                                         reminderTime = reminderTimeText.trim(),
                                         nextHearingTime = nextHearingTimeText.trim(),
                                         courtName = courtNameText.trim(),
