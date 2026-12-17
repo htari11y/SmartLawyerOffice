@@ -147,19 +147,25 @@ private fun ClientFormDialog(
     var secondaryPhone by remember { mutableStateOf(initial?.secondaryPhone ?: "") }
     val clientDialogContext = androidx.compose.ui.platform.LocalContext.current
     val primaryContactPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
-    ) { uri: android.net.Uri? ->
-        if (uri != null) {
-            val number = resolvePhoneFromUri(clientDialogContext, uri)
-            if (!number.isNullOrBlank()) phone = number
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                val number = resolvePhoneFromUri(clientDialogContext, uri)
+                if (!number.isNullOrBlank()) phone = number
+            }
         }
     }
     val secondaryContactPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.PickContact()
-    ) { uri: android.net.Uri? ->
-        if (uri != null) {
-            val number = resolvePhoneFromUri(clientDialogContext, uri)
-            if (!number.isNullOrBlank()) secondaryPhone = number
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                val number = resolvePhoneFromUri(clientDialogContext, uri)
+                if (!number.isNullOrBlank()) secondaryPhone = number
+            }
         }
     }
     var email by remember { mutableStateOf(initial?.email ?: "") }
@@ -200,7 +206,12 @@ private fun ClientFormDialog(
                     label = { Text("الهاتف الأساسي (اختياري)") },
                     singleLine = true,
                     trailingIcon = {
-                        IconButton(onClick = { primaryContactPicker.launch(null) }) {
+                        IconButton(onClick = { primaryContactPicker.launch(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_PICK,
+                                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+                            )
+                        ) }) {
                             Icon(androidx.compose.material.icons.Icons.Default.Call, contentDescription = "جلب من جهات الاتصال")
                         }
                     }
@@ -211,7 +222,12 @@ private fun ClientFormDialog(
                     label = { Text("هاتف إضافي (اختياري)") },
                     singleLine = true,
                     trailingIcon = {
-                        IconButton(onClick = { secondaryContactPicker.launch(null) }) {
+                        IconButton(onClick = { secondaryContactPicker.launch(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_PICK,
+                                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+                            )
+                        ) }) {
                             Icon(androidx.compose.material.icons.Icons.Default.Call, contentDescription = "جلب من جهات الاتصال")
                         }
                     }
@@ -267,81 +283,21 @@ private fun resolvePhoneFromUri(
     context: android.content.Context,
     uri: android.net.Uri
 ): String? {
-    val cr = context.contentResolver
-    var contactId: String? = null
-
-    // (1) الأفضل: ContactsContract.Contacts.lookupContact — متوافق مع جميع الأجهزة
-    runCatching {
-        val lookupUri = android.provider.ContactsContract.Contacts.lookupContact(cr, uri)
-        if (lookupUri != null) {
-            cr.query(
-                lookupUri,
-                arrayOf(android.provider.ContactsContract.Contacts._ID),
-                null, null, null
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
-                    if (idx >= 0) contactId = c.getString(idx)
-                }
-            }
+    return runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                )
+                if (index >= 0) cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }
+                else null
+            } else null
         }
-    }
-
-    // (2) الاحتياطي: استعلام مباشر
-    if (contactId.isNullOrBlank()) {
-        runCatching {
-            cr.query(
-                uri,
-                arrayOf(android.provider.ContactsContract.Contacts._ID),
-                null, null, null
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(android.provider.ContactsContract.Contacts._ID)
-                    if (idx >= 0) contactId = c.getString(idx)
-                }
-            }
-        }
-    }
-
-    // (3) استعلام Phone.CONTENT_URI بـ contactId — النهج الموثوق
-    if (!contactId.isNullOrBlank()) {
-        runCatching {
-            cr.query(
-                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
-                "${android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-                arrayOf(contactId),
-                null
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    val raw = c.getString(0)
-                    if (!raw.isNullOrBlank()) {
-                        return raw.replace(Regex("[^0-9+]"), "")
-                    }
-                }
-            }
-        }
-    }
-
-    // (4) استعلام Data.CONTENT_URI — للتوافق
-    if (!contactId.isNullOrBlank()) {
-        runCatching {
-            cr.query(
-                android.provider.ContactsContract.Data.CONTENT_URI,
-                arrayOf(android.provider.ContactsContract.Data.DATA1),
-                "${android.provider.ContactsContract.Data.CONTACT_ID} = ? AND ${android.provider.ContactsContract.Data.MIMETYPE} = ?",
-                arrayOf(contactId, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
-                null
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    val raw = c.getString(0)
-                    if (!raw.isNullOrBlank()) {
-                        return raw.replace(Regex("[^0-9+]"), "")
-                    }
-                }
-            }
-        }
-    }
-
-    return null
+    }.getOrNull()
 }
