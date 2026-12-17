@@ -122,7 +122,7 @@ class HearingOutcomeRepository(private val context: Context) {
                         Triple("وقت الجلسة القادمة", linkedNext?.hearingTime, if (nextMillis != null) nextHearingTime.toString() else null),
                         Triple("وقت التنبيه القادم", linkedNext?.reminderAt?.toString(), reminderAtMillis?.toString()),
                         Triple("المحكمة", current.courtName, input.courtName.trim().ifEmpty { current.courtName }),
-                        Triple("الدائرة القضائية", current.judicialCircuit, input.judicialCircuit.trim().ifEmpty { current.judicialCircuit })
+                        Triple("اسم القاضي", current.judicialCircuit, input.judicialCircuit.trim().ifEmpty { current.judicialCircuit })
                     )
 
                     changes.forEach { (field, oldValue, newValue) ->

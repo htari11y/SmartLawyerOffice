@@ -214,7 +214,7 @@ fun HearingsAndDeadlinesScreen(
                     OutlinedTextField(
                         value = judicialCircuitStr,
                         onValueChange = { judicialCircuitStr = it },
-                        label = { Text("الدائرة القضائية") },
+                        label = { Text("اسم القاضي") },
                         singleLine = true
                     )
 
@@ -318,7 +318,7 @@ fun HearingsAndDeadlinesScreen(
                             OutlinedTextField(
                                 value = circuitText,
                                 onValueChange = { circuitText = it; validationError = null },
-                                label = { Text("الدائرة القضائية") },
+                                label = { Text("اسم القاضي") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )

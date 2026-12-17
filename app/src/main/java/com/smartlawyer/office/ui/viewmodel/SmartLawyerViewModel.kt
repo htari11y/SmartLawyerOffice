@@ -309,7 +309,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             hearings.forEachIndexed { index, hrow ->
                 val h = hrow.hearing
                 appendLine("${index + 1}) ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime} — ${h.decisionCategory}")
-                appendLine("   المحكمة: ${h.courtName ?: hrow.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
+                appendLine("   المحكمة: ${h.courtName ?: hrow.caseCourt} | اسم القاضي: ${h.judicialCircuit.orEmpty()}")
                 appendLine("   الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
                 appendLine("   التنبيه: ${h.reminderAt?.let { dateFormat.format(Date(it)) + " " + SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: "—"}")
                 appendLine("   القرار: ${h.courtDecision.orEmpty()}")
@@ -336,7 +336,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             buildString {
                 appendLine("القضية: ${row.caseNumber}/${row.registrationYear} | الموكل: ${row.clientName}")
                 appendLine("الخصم: ${row.opponentsInfo}")
-                appendLine("المحكمة: ${h.courtName ?: row.caseCourt} | الدائرة: ${h.judicialCircuit.orEmpty()}")
+                appendLine("المحكمة: ${h.courtName ?: row.caseCourt} | اسم القاضي: ${h.judicialCircuit.orEmpty()}")
                 appendLine("تاريخ الجلسة: ${dateFormat.format(Date(h.hearingDate))} • ${h.hearingTime}")
                 appendLine("الحالة: ${h.decisionCategory}")
                 appendLine("الموعد القادم: ${h.nextHearingDate?.let { dateFormat.format(Date(it)) } ?: "—"}")
