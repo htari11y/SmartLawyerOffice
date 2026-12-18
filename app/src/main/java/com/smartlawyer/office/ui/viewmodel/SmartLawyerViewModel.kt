@@ -31,6 +31,7 @@ data class SmartLawyerUiState(
 class SmartLawyerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = SmartLawyerDatabase.getInstance(application)
     private val repository = SmartLawyerRepository(application.applicationContext)
+    val clientOps get() = repository.clientOps
     private val ragEngine = LocalLegalRagEngine(db.libraryDao())
     private val docReader = RealDocumentReader(application.applicationContext)
     val cloudAiClient = RealCloudAiClient(application.applicationContext)
@@ -91,22 +92,44 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val liveFinancialsList: StateFlow<List<FinancialItemUi>> = repository.observeAllFinancials()
-        .map { list ->
-            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
-            list.map { t ->
-                FinancialItemUi(
-                    transId = t.transId,
-                    receiptNumber = t.receiptNumber,
-                    clientAndCase = "قيد مالي",
-                    description = t.description,
-                    amount = t.amount,
-                    isReceipt = t.transType == "RECEIPT",
-                    dateFormatted = fmt.format(Date(t.transDate))
+    val liveFinancialsList: StateFlow<List<FinancialItemUi>> = combine(
+        repository.observeAllFinancials(), repository.observeAllCases()
+    ) { list, cases ->
+        val map = cases.associateBy { it.caseEntity.caseId }
+        val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+        list.map { t ->
+            val c = map[t.caseId]
+            FinancialItemUi(
+                transId = t.transId, receiptNumber = t.receiptNumber,
+                clientAndCase = if (c != null) "قضية ${c.caseEntity.caseNumber} • ${c.clientName}" else "قيد مالي عام",
+                description = t.description, amount = t.amount,
+                isReceipt = t.transType == "RECEIPT", dateFormatted = fmt.format(Date(t.transDate))
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalAgreedFees: StateFlow<Double> = repository.observeAllCases()
+        .map { it.sumOf { c -> c.caseEntity.agreedFees } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    private val _archiveSearch = MutableStateFlow("")
+    fun setArchiveSearchQuery(q: String) { _archiveSearch.value = q.trim() }
+
+    val liveDocumentsList: StateFlow<List<ArchivedDocUiItem>> = _archiveSearch
+        .flatMapLatest { q -> if (q.isBlank()) repository.observeAllDocuments() else repository.searchDocuments(q) }
+        .map { docs ->
+            docs.map { d ->
+                ArchivedDocUiItem(
+                    docId = d.docId, title = d.title, category = d.docCategory,
+                    caseOrClientInfo = when { d.hearingId != null -> "جلسة #${d.hearingId}"; d.caseId != null -> "قضية #${d.caseId}"; else -> "أرشيف عام" },
+                    extension = d.fileExtension, version = d.version
                 )
             }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    suspend fun getDocumentById(docId: Long): DocumentEntity? = withContext(Dispatchers.IO) {
+        db.documentDao().getDocumentsByIds(listOf(docId)).firstOrNull()
+    }
 
     init {
         refreshDashboardData()
@@ -202,8 +225,8 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
     fun updateRealHearingMinutes(hearingId: Long, decision: String, category: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val details = db.hearingDao().getHearingWithCaseAndClient(hearingId) ?: return@launch
-            db.hearingDao().insertHearing(
-                details.hearing.copy(
+            db.hearingDao().updateHearing(
+            details.hearing.copy(
                     courtDecision = decision,
                     decisionCategory = category,
                     isMinutesUpdated = true
@@ -211,6 +234,43 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             )
             refreshDashboardData()
             _uiState.update { it.copy(statusMessage = "تم تحديث محضر الجلسة وإيقاف التنبيه المتكرر") }
+        }
+    }
+
+    fun observeCaseDocuments(caseId: Long): Flow<List<ArchivedDocUiItem>> =
+        repository.observeDocumentsForCase(caseId).map { docs ->
+            docs.map { d ->
+                ArchivedDocUiItem(
+                    docId = d.docId,
+                    title = d.title,
+                    category = d.docCategory,
+                    caseOrClientInfo = "قضية #$caseId",
+                    extension = d.fileExtension,
+                    version = d.version
+                )
+            }
+        }
+
+    fun observeCaseTransactions(caseId: Long): Flow<List<FinancialItemUi>> =
+        repository.observeTransactionsForCase(caseId).map { list ->
+            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+            list.map { t ->
+                FinancialItemUi(
+                    transId = t.transId,
+                    receiptNumber = t.receiptNumber,
+                    clientAndCase = "قضية #$caseId",
+                    description = t.description,
+                    amount = t.amount,
+                    isReceipt = t.transType == "RECEIPT",
+                    dateFormatted = fmt.format(Date(t.transDate))
+                )
+            }
+        }
+
+    fun updateCaseOpponents(caseId: Long, opponents: String) {
+        viewModelScope.launch {
+            repository.updateCaseOpponents(caseId, opponents)
+            _uiState.update { it.copy(statusMessage = "تم تحديث بيانات الخصوم بنجاح") }
         }
     }
 
@@ -222,9 +282,10 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun addFinancialVoucher(isReceipt: Boolean, amount: Double, desc: String, receiptNo: String) {
+    fun addFinancialVoucher(isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long = 0L) {
         viewModelScope.launch {
-            repository.saveFinancialTransaction(isReceipt, amount, desc, receiptNo)
+            val clientId = if (caseId > 0L) db.caseDao().getCaseById(caseId)?.clientId ?: 0L else 0L
+            repository.saveFinancialTransaction(isReceipt, amount, desc, receiptNo, caseId, clientId)
             _uiState.update { it.copy(statusMessage = "تم حفظ السند المالي رقم #$receiptNo بنجاح") }
         }
     }

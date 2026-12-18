@@ -254,6 +254,13 @@ interface HearingDao {
 
 @Dao
 interface DocumentDao {
+    @Query("SELECT * FROM archived_documents ORDER BY createdAt DESC")
+    fun observeAllDocuments(): Flow<List<DocumentEntity>>
+    @Query("SELECT * FROM archived_documents WHERE title LIKE '%' || :q || '%' OR docCategory LIKE '%' || :q || '%' OR extractedText LIKE '%' || :q || '%' ORDER BY createdAt DESC")
+    fun searchDocuments(q: String): Flow<List<DocumentEntity>>
+    @Query("SELECT * FROM archived_documents WHERE caseId = :caseId ORDER BY createdAt DESC")
+    fun observeDocumentsForCase(caseId: Long): Flow<List<DocumentEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDocument(document: DocumentEntity): Long
 
@@ -272,6 +279,9 @@ interface DocumentDao {
 
 @Dao
 interface CaseDao {
+    @Update
+    suspend fun updateCase(caseEntity: CaseEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCase(caseEntity: CaseEntity): Long
 
@@ -292,6 +302,9 @@ interface CaseDao {
 
 @Dao
 interface FinancialDao {
+    @Query("SELECT * FROM financial_transactions WHERE caseId = :caseId ORDER BY transDate DESC")
+    fun observeTransactionsForCase(caseId: Long): Flow<List<FinancialTransactionEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: FinancialTransactionEntity): Long
 

@@ -59,7 +59,8 @@ fun FinancialsScreen(
     totalCollected: Double,
     totalExpenses: Double,
     transactions: List<FinancialItemUi>,
-    onAddTransaction: (isReceipt: Boolean, amount: Double, desc: String, receiptNo: String) -> Unit,
+    cases: List<CaseUiItem> = emptyList(),
+    onAddTransaction: (isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long) -> Unit,
     onToolbarAction: (String) -> Unit,
     dataNotice: String? = null
 ) {
@@ -71,9 +72,10 @@ fun FinancialsScreen(
     if (showVoucherDialog) {
         VoucherDialog(
             isReceipt = isReceiptMode,
+            cases = cases,
             onDismiss = { showVoucherDialog = false },
-            onSave = { amount, description, receiptNumber ->
-                onAddTransaction(isReceiptMode, amount, description, receiptNumber)
+            onSave = { amount, description, receiptNumber, caseId ->
+                onAddTransaction(isReceiptMode, amount, description, receiptNumber, caseId)
                 showVoucherDialog = false
             }
         )
@@ -270,9 +272,12 @@ private fun FinancialSummaryRow(
 @Composable
 private fun VoucherDialog(
     isReceipt: Boolean,
+    cases: List<CaseUiItem> = emptyList(),
     onDismiss: () -> Unit,
-    onSave: (Double, String, String) -> Unit
+    onSave: (Double, String, String, Long) -> Unit
 ) {
+    var selectedCase by remember { mutableStateOf<CaseUiItem?>(null) }
+    var expandCases by remember { mutableStateOf(false) }
     var amountText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var receiptNumber by remember { mutableStateOf("") }
@@ -292,9 +297,17 @@ private fun VoucherDialog(
                 OutlinedTextField(
                     value = receiptNumber,
                     onValueChange = { receiptNumber = it },
-                    label = { Text("رقم السند") },
-                    singleLine = true
-                )
+                    label = { Text("رقم السند") }, singleLine = true)
+                if (cases.isNotEmpty()) {
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedButton(onClick = { expandCases = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(selectedCase?.let { "قضية ${it.caseNumber}/${it.year} - ${it.clientName}" } ?: "ربط بقضية (اختياري)")
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = expandCases, onDismissRequest = { expandCases = false }) {
+                            cases.forEach { c -> androidx.compose.material3.DropdownMenuItem(text = { Text("${c.caseNumber}/${c.year} - ${c.clientName}") }, onClick = { selectedCase = c; expandCases = false }) }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
@@ -317,7 +330,7 @@ private fun VoucherDialog(
             Button(
                 onClick = {
                     val validAmount = amount ?: return@Button
-                    onSave(validAmount, description.trim(), receiptNumber.trim())
+                    onSave(validAmount, description.trim(), receiptNumber.trim(), selectedCase?.caseId ?: 0L)
                 },
                 enabled = amount != null &&
                     amount > 0.0 &&

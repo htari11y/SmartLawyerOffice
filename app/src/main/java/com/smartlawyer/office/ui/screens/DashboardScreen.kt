@@ -477,11 +477,31 @@ fun HearingAlertCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "قضية رقم: ${hearing.caseNumber} | الموكل: ${hearing.clientName}",
+                        text = "جلسة #${hearing.hearingId} | قضية: ${hearing.caseNumber}${if (hearing.registrationYear > 0) "/${hearing.registrationYear}" else ""}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "المحكمة: ${hearing.courtName.ifBlank { "غير محددة" }}${if (hearing.judicialCircuit.isNotBlank()) " • اسم القاضي: ${hearing.judicialCircuit}" else ""}",
+                        fontSize = 12.sp,
+                        color = Color.DarkGray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "المدعي (الموكل): ${hearing.clientName}${if (hearing.opponentsInfo.isNotBlank()) " | الخصم: ${hearing.opponentsInfo}" else ""}",
+                        fontSize = 12.sp,
+                        color = Color.DarkGray,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "تاريخ ووقت الجلسة: ${hearing.dateAndTime}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -532,16 +552,18 @@ fun HearingAlertCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             val dateFormatter = remember { java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar")) }
-            Text("الحالة: ${hearing.status.ifBlank { "غير محددة" }}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("حالة الجلسة: ${hearing.status.ifBlank { "غير محددة" }}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (hearing.minutes.isNotBlank()) Text("محضر الجلسة: ${hearing.minutes}", fontSize = 12.sp)
+            if (hearing.courtDecision.isNotBlank()) Text("قرار المحكمة: ${hearing.courtDecision}", fontSize = 12.sp)
+            if (hearing.postponementReason.isNotBlank()) Text("سبب التأجيل: ${hearing.postponementReason}", fontSize = 12.sp)
             hearing.nextHearingDate?.takeIf { it > 0L }?.let { nextDate ->
                 Text("الموعد القادم: ${dateFormatter.format(java.util.Date(nextDate))}", fontSize = 12.sp)
             }
             hearing.reminderAt?.takeIf { it > 0L }?.let { reminder ->
-                Text("التنبيه: ${dateFormatter.format(java.util.Date(reminder))} • ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(reminder))}", fontSize = 12.sp)
+                Text("التنبيه القادم: ${dateFormatter.format(java.util.Date(reminder))} • ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(reminder))}", fontSize = 12.sp)
             }
-            if (hearing.courtDecision.isNotBlank()) Text("قرار المحكمة: ${hearing.courtDecision}", fontSize = 12.sp)
-            if (hearing.minutes.isNotBlank()) Text("محضر الجلسة: ${hearing.minutes}", fontSize = 12.sp)
-            if (hearing.notes.isNotBlank()) Text("ملاحظات: ${hearing.notes}", fontSize = 12.sp)
+            if (hearing.notes.isNotBlank()) Text("الملاحظات: ${hearing.notes}", fontSize = 12.sp)
+            Text("المرفقات: ${hearing.attachmentCount} ملف", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
             if (hearing.isOverdueMinutes) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(

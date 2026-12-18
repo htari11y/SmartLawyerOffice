@@ -140,8 +140,8 @@ class HearingOutcomeRepository(private val context: Context) {
                     }
 
                     // تحديث نتيجة الجلسة الحالية مع الاحتفاظ بسجلها التاريخي.
-                    hearingDao.insertHearing(
-                        current.copy(
+                    hearingDao.updateHearing(
+                current.copy(
                             minutes = input.minutes.trim(),
                             courtDecision = input.courtDecision.trim(),
                             notes = input.notes.trim(),

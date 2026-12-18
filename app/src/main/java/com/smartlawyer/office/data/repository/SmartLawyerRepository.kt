@@ -18,6 +18,8 @@ class SmartLawyerRepository(private val context: Context) {
     private val caseDao = db.caseDao()
     private val hearingDao = db.hearingDao()
     private val financialDao = db.financialDao()
+    private val documentDao = db.documentDao()
+    val clientOps = ClientRepositoryOps(context)
     private val libraryDao = db.libraryDao()
 
     private val alarmScheduler = HearingAlarmScheduler(context)
@@ -30,6 +32,15 @@ class SmartLawyerRepository(private val context: Context) {
 
     fun observeAllCases(): Flow<List<CaseWithClientInfo>> = caseDao.observeAllCasesWithClients()
     fun observeAllFinancials(): Flow<List<FinancialTransactionEntity>> = financialDao.observeAllTransactions()
+    fun observeAllDocuments(): Flow<List<DocumentEntity>> = documentDao.observeAllDocuments()
+    fun searchDocuments(q: String): Flow<List<DocumentEntity>> = documentDao.searchDocuments(q)
+    fun observeDocumentsForCase(caseId: Long): Flow<List<DocumentEntity>> = documentDao.observeDocumentsForCase(caseId)
+    fun observeTransactionsForCase(caseId: Long): Flow<List<FinancialTransactionEntity>> = financialDao.observeTransactionsForCase(caseId)
+
+    suspend fun updateCaseOpponents(caseId: Long, newOpponents: String) = withContext(Dispatchers.IO) {
+        val current = caseDao.getCaseById(caseId) ?: return@withContext
+        caseDao.updateCase(current.copy(opponentsInfo = newOpponents.trim(), updatedAt = System.currentTimeMillis()))
+    }
 
     suspend fun saveNewCaseWithClient(
         caseNumber: String,
@@ -39,23 +50,13 @@ class SmartLawyerRepository(private val context: Context) {
         judgeName: String,
         subject: String,
         opponentsInfo: String = "",
-    agreedFees: Double = 0.0
+        agreedFees: Double = 0.0
     ): Long = withContext(Dispatchers.IO) {
-        val existingClient = clientDao.findClientByName(clientName.trim())
-        val clientId = existingClient?.clientId ?: run {
-            val safeName = clientName.replace(Regex("[^\\w\\u0600-\\u06FF\\s]"), "_")
-            val clientDir = File(rootArchiveDir, "Client_$safeName").apply { mkdirs() }
-            clientDao.insertClient(
-                ClientEntity(
-                    fullName = clientName.trim(),
-                    nationalId = null,
-                    phone = "",
-                    address = null,
-                    clientRole = "موكل",
-                    archiveFolderPath = clientDir.absolutePath
-                )
-            )
-        }
+        val cleanClient = clientName.trim()
+        val existingClient = clientDao.findClientByName(cleanClient)
+        val clientId = existingClient?.clientId ?: clientOps.registerClient(
+            ClientDraftInput(fullName = cleanClient, clientType = ClientTypes.NATURAL)
+        )
         val caseDir = File(rootArchiveDir, "Case_${caseNumber}_${year}").apply { mkdirs() }
         caseDao.insertCase(
             CaseEntity(
@@ -76,15 +77,13 @@ class SmartLawyerRepository(private val context: Context) {
     }
 
     suspend fun saveFinancialTransaction(
-        isReceipt: Boolean,
-        amount: Double,
-        description: String,
-        receiptNumber: String
+        isReceipt: Boolean, amount: Double, description: String, receiptNumber: String,
+        caseId: Long = 0L, clientId: Long = 0L
     ): Long = withContext(Dispatchers.IO) {
         financialDao.insertTransaction(
             FinancialTransactionEntity(
-                caseId = 0L,
-                clientId = 0L,
+                caseId = caseId,
+                clientId = clientId,
                 transType = if (isReceipt) "RECEIPT" else "EXPENSE",
                 amount = amount,
                 description = description,

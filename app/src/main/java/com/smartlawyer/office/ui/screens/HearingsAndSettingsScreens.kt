@@ -34,7 +34,8 @@ fun HearingsAndDeadlinesScreen(
     onScheduleHearing: (caseId: Long, caseNum: String, client: String, dateMillis: Long, time: String, lawyer: String, reminderAtMillis: Long, courtName: String, judicialCircuit: String) -> Unit,
     onAttachDocument: (hearingId: Long, caseId: Long, uri: android.net.Uri) -> Unit,
     onToolbarAction: (String) -> Unit,
-    onPrintSelected: (List<Long>) -> Unit = {}
+    onPrintSelected: (List<Long>) -> Unit = {},
+    onOutcomeSaved: () -> Unit = {}
 ) {
     var showAddHearing by remember { mutableStateOf(false) }
     var selectedHearingIds by remember { mutableStateOf(setOf<Long>()) }
@@ -297,6 +298,8 @@ fun HearingsAndDeadlinesScreen(
                     modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Text("رقم الجلسة: #${item.hearingId} | قضية: ${item.caseNumber} | المدعي: ${item.clientName}${if (item.opponentsInfo.isNotBlank()) " | الخصم: ${item.opponentsInfo}" else ""}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("تاريخ ووقت الجلسة: ${item.dateAndTime}", fontSize = 12.sp)
                     Text("حالة الجلسة:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         com.smartlawyer.office.data.local.HearingStatuses.ALL.take(3).forEach { st ->
@@ -462,6 +465,7 @@ fun HearingsAndDeadlinesScreen(
                             isSaving = false
                             if (res.isSuccess) {
                                 android.widget.Toast.makeText(ctx, "تم حفظ نتيجة الجلسة بنجاح", android.widget.Toast.LENGTH_SHORT).show()
+                                onOutcomeSaved()
                                 selectedHearingForUpdate = null
                             } else {
                                 validationError = res.exceptionOrNull()?.message ?: "تعذّر حفظ نتيجة الجلسة."

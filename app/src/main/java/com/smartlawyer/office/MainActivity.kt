@@ -68,6 +68,7 @@ class MainActivity : FragmentActivity() {
                 var isAuthenticated by remember { mutableStateOf(false) }
                 var currentRoute by remember { mutableStateOf("DASHBOARD") }
                 var selectedCaseNumberFilter by remember { mutableStateOf<String?>(null) }
+                var selectedCaseIdForDetails by remember { mutableStateOf<Long?>(null) }
                 var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
 
                 var pendingPrint by remember { mutableStateOf<PendingPrintRequest?>(null) }
@@ -107,6 +108,8 @@ class MainActivity : FragmentActivity() {
                 val liveClients by viewModel.liveClientsList.collectAsState()
                 val liveHearings by viewModel.liveHearingsList.collectAsState()
                 val liveFinancials by viewModel.liveFinancialsList.collectAsState()
+                val totalAgreedFees by viewModel.totalAgreedFees.collectAsState()
+                val liveDocuments by viewModel.liveDocumentsList.collectAsState()
 
                 val totalCollected = remember(liveFinancials) { liveFinancials.filter { it.isReceipt }.sumOf { it.amount } }
                 val totalExpenses = remember(liveFinancials) { liveFinancials.filter { !it.isReceipt }.sumOf { it.amount } }
@@ -141,7 +144,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                BackHandler(enabled = currentRoute != "DASHBOARD") { currentRoute = "DASHBOARD" }
+                BackHandler(enabled = currentRoute != "DASHBOARD") { currentRoute = if (currentRoute == "CASE_DETAILS") "CASES" else "DASHBOARD" }
 
                 if (!isAuthenticated) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -158,9 +161,38 @@ class MainActivity : FragmentActivity() {
                             overdueAlertsCount = uiState.overdueAlertsCount,
                             pendingFeesTotal = "${totalCollected - totalExpenses} ر.ي",
                             hearingsList = liveHearings,
-                            onNavigateToSection = { selectedRoute -> currentRoute = selectedRoute },
+                            onNavigateToSection = { selectedRoute ->
+                                if (selectedRoute == "NOTIFICATIONS") {
+                                    selectedCaseNumberFilter = null
+                                    currentRoute = "HEARINGS"
+                                } else {
+                                    currentRoute = selectedRoute
+                                }
+                            },
                             onOpenHearingUpdate = { currentRoute = "HEARINGS" },
                             onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
+                            onGlobalSearch = { query ->
+                                if (query.isNotBlank()) {
+                                    val matchedCase = liveCases.firstOrNull {
+                                        it.caseNumber.contains(query, true) ||
+                                            it.clientName.contains(query, true) ||
+                                            it.opponentsInfo.contains(query, true)
+                                    }
+                                    val matchedClient = liveClients.firstOrNull {
+                                        it.fullName.contains(query, true) ||
+                                            it.phone.contains(query, true) ||
+                                            it.serialNumber.toString() == query
+                                    }
+                                    when {
+                                        matchedCase != null -> {
+                                            selectedCaseIdForDetails = matchedCase.caseId
+                                            currentRoute = "CASE_DETAILS"
+                                        }
+                                        matchedClient != null -> currentRoute = "CLIENTS"
+                                        else -> Toast.makeText(this@MainActivity, "لا توجد نتيجة مطابقة في القضايا أو الموكلين", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
                             onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
                         )
                         "CASES" -> CasesAndClientsScreen(
@@ -170,8 +202,8 @@ class MainActivity : FragmentActivity() {
         viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
                             },
                             onSelectCase = { caseId ->
-                                selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
-                                currentRoute = "HEARINGS"
+                                selectedCaseIdForDetails = caseId
+                                currentRoute = "CASE_DETAILS"
                             },
                             onPrintSelected = { ids ->
                                 pendingPrint = PendingPrintRequest.Cases(ids)
@@ -188,8 +220,42 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         )
-                        "CLIENTS" -> {
-                            val clientOps = remember { com.smartlawyer.office.data.repository.ClientRepositoryOps(this@MainActivity) }
+                        "CASE_DETAILS" -> {
+                            val targetCase = liveCases.firstOrNull { it.caseId == selectedCaseIdForDetails }
+                            if (targetCase == null) {
+                                currentRoute = "CASES"
+                            } else {
+                                val caseHearings = remember(liveHearings, targetCase.caseId) {
+                                    liveHearings.filter { it.caseId == targetCase.caseId }
+                                }
+                                val caseDocs by remember(targetCase.caseId) {
+                                    viewModel.observeCaseDocuments(targetCase.caseId)
+                                }.collectAsState(initial = emptyList())
+                                val caseTrans by remember(targetCase.caseId) {
+                                    viewModel.observeCaseTransactions(targetCase.caseId)
+                                }.collectAsState(initial = emptyList())
+                                CaseDetailsScreen(
+                                    caseItem = targetCase,
+                                    opponentsInfo = targetCase.opponentsInfo,
+                                    caseHearings = caseHearings,
+                                    caseDocuments = caseDocs,
+                                    caseTransactions = caseTrans,
+                                    onSaveOpponents = { newOpp -> viewModel.updateCaseOpponents(targetCase.caseId, newOpp) },
+                                    onAddHearingForCase = {
+selectedCaseNumberFilter = targetCase.caseNumber
+currentRoute = "HEARINGS"
+},
+onScanDocForCase = { currentRoute = "SCANNER" },
+onAddPaymentForCase = { currentRoute = "FINANCIALS" },
+onToolbarAction = { action ->
+if (action == "BACK") currentRoute = "CASES"
+else viewModel.handleToolbarAction(action)
+}
+)
+}
+}
+"CLIENTS" -> {
+val clientOps = viewModel.clientOps
                             var clientQuery by remember { mutableStateOf("") }
                             var selectedClient by remember { mutableStateOf<com.smartlawyer.office.data.local.ClientEntity?>(null) }
                             val clients by remember(clientQuery) { clientOps.observeClients(clientQuery, includeArchived = true) }.collectAsState(initial = emptyList())
@@ -232,6 +298,11 @@ class MainActivity : FragmentActivity() {
                                 onAttachDocument = { hId, cId, uri ->
                                     viewModel.attachDocumentToHearing(hId, cId, uri)
                                 },
+                                onOutcomeSaved = { viewModel.refreshDashboardData() },
+                                onPrintSelected = { ids ->
+                                    if (ids.isEmpty()) Toast.makeText(this@MainActivity, "حدد جلسة واحدة على الأقل", Toast.LENGTH_SHORT).show()
+                                    else pendingPrint = PendingPrintRequest.Hearings(ids)
+                                },
                                 onToolbarAction = { action ->
                                     when (action) {
                                         "BACK" -> {
@@ -264,18 +335,19 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                         "FINANCIALS" -> FinancialsScreen(
-                            totalAgreed = totalCollected,
+                            totalAgreed = if (totalAgreedFees > 0.0) totalAgreedFees else totalCollected,
                             totalCollected = totalCollected,
                             totalExpenses = totalExpenses,
                             transactions = liveFinancials,
-                            onAddTransaction = { isReceipt, amount, desc, receiptNo ->
-                                viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo)
+                            cases = liveCases,
+                            onAddTransaction = { isReceipt, amount, desc, receiptNo, caseId ->
+                                viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo, caseId)
                             },
                             onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
                         )
                         "ARCHIVE", "LIBRARY", "SCANNER" -> ArchiveAndScannerScreen(
                             localLibraryPath = localLibraryPath,
-                            documents = emptyList(),
+                            documents = liveDocuments,
                             onChangeLibraryPath = { newPath ->
                                 localLibraryPath = newPath
                                 viewModel.indexRealLocalLibraryFolder(newPath)
@@ -285,8 +357,19 @@ class MainActivity : FragmentActivity() {
                                     .addOnSuccessListener { scannerLauncher.launch(IntentSenderRequest.Builder(it).build()) }
                             },
                             onImportAudioOrVideo = { mediaPickerLauncher.launch("*/*") },
-                            onSearchByContent = {},
-                            onOpenDocument = {},
+                            onSearchByContent = { q -> viewModel.setArchiveSearchQuery(q) },
+                            onOpenDocument = { docId ->
+                                lifecycleScope.launch {
+                                    val doc = viewModel.getDocumentById(docId) ?: return@launch
+                                    runCatching {
+                                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                            setDataAndType(android.net.Uri.parse(doc.filePath), "*/*")
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        startActivity(intent)
+                                    }.onFailure { Toast.makeText(this@MainActivity, "تعذر فتح الملف", Toast.LENGTH_SHORT).show() }
+                                }
+                            },
                             onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) },
 
                             onPrintSelected = { ids ->
