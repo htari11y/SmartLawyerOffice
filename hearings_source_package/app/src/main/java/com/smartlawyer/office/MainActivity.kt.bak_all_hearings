@@ -1,0 +1,454 @@
+package com.smartlawyer.office
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.smartlawyer.office.domain.documents.DocumentConverterAndPrinter
+import com.smartlawyer.office.domain.documents.PrintPageConfig
+import com.smartlawyer.office.domain.security.SecurityAndBackupManager
+import com.smartlawyer.office.ui.screens.*
+import com.smartlawyer.office.ui.theme.SmartLawyerTheme
+import com.smartlawyer.office.ui.viewmodel.SmartLawyerViewModel
+import kotlinx.coroutines.launch
+import java.io.File
+import com.smartlawyer.office.ui.components.PrintOptionsDialog
+import com.smartlawyer.office.ui.components.PrintColumnOption
+import com.smartlawyer.office.ui.components.PrintRowOption
+
+class MainActivity : FragmentActivity() {
+    private val viewModel: SmartLawyerViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                9001
+            )
+        }
+
+        val securityManager = SecurityAndBackupManager(this)
+        val docPrinter = DocumentConverterAndPrinter(this)
+
+        val scannerOptions = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(20)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF, GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        val documentScanner = GmsDocumentScanning.getClient(scannerOptions)
+
+        setContent {
+            SmartLawyerTheme {
+                var isAuthenticated by remember { mutableStateOf(false) }
+                var currentRoute by remember { mutableStateOf("DASHBOARD") }
+                var selectedCaseNumberFilter by remember { mutableStateOf<String?>(null) }
+                var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
+
+                var pendingPrint by remember { mutableStateOf<PendingPrintRequest?>(null) }
+
+                val caseColumnOptions = remember {
+                    listOf(
+                        PrintColumnOption("number", "#"),
+                        PrintColumnOption("caseNumber", "رقم القضية"),
+                        PrintColumnOption("year", "السنة"),
+                        PrintColumnOption("client", "الموكل"),
+                        PrintColumnOption("court", "المحكمة"),
+                        PrintColumnOption("judge", "القاضي"),
+                        PrintColumnOption("subject", "الموضوع"),
+                        PrintColumnOption("opponents", "الخصوم"),
+                        PrintColumnOption("status", "الحالة"),
+                        PrintColumnOption("stage", "المرحلة")
+                    )
+                }
+                val hearingColumnOptions = remember {
+                    listOf(
+                        PrintColumnOption("number", "#"),
+                        PrintColumnOption("date", "التاريخ"),
+                        PrintColumnOption("time", "الوقت"),
+                        PrintColumnOption("case", "القضية"),
+                        PrintColumnOption("client", "الموكل"),
+                        PrintColumnOption("court", "المحكمة"),
+                        PrintColumnOption("status", "الحالة"),
+                        PrintColumnOption("decision", "قرار المحكمة"),
+                        PrintColumnOption("notes", "الملاحظات"),
+                        PrintColumnOption("next", "الموعد القادم"),
+                        PrintColumnOption("postpone", "سبب التأجيل")
+                    )
+                }
+
+                val uiState by viewModel.uiState.collectAsState()
+                val liveCases by viewModel.liveCasesList.collectAsState()
+                val liveClients by viewModel.liveClientsList.collectAsState()
+                val liveHearings by viewModel.liveHearingsList.collectAsState()
+                val liveFinancials by viewModel.liveFinancialsList.collectAsState()
+
+                val totalCollected = remember(liveFinancials) { liveFinancials.filter { it.isReceipt }.sumOf { it.amount } }
+                val totalExpenses = remember(liveFinancials) { liveFinancials.filter { !it.isReceipt }.sumOf { it.amount } }
+
+                val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == RESULT_OK) {
+                        val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+                        if (scanResult?.pdf?.uri != null) {
+                            Toast.makeText(this@MainActivity, "تم مسح المستند وحفظه كـ PDF", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
+                val mediaPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    if (uri != null) {
+                        Toast.makeText(this@MainActivity, "تم استيراد الملف بنجاح", Toast.LENGTH_LONG).show()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    securityManager.authenticateLawyer(
+                        activity = this@MainActivity,
+                        onSuccess = { isAuthenticated = true },
+                        onError = { err -> Toast.makeText(this@MainActivity, "تنبيه أمني: $err", Toast.LENGTH_LONG).show() }
+                    )
+                }
+
+                LaunchedEffect(uiState.statusMessage) {
+                    uiState.statusMessage?.let { msg ->
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                        viewModel.clearStatusMessage()
+                    }
+                }
+
+                BackHandler(enabled = currentRoute != "DASHBOARD") { currentRoute = "DASHBOARD" }
+
+                if (!isAuthenticated) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("بانتظار التحقق بالبصمة لفتح مكتب المحامي الذكي...")
+                    }
+                } else {
+                    when (currentRoute) {
+                        "DASHBOARD" -> SmartLawyerDashboardScreen(
+                            activeCasesCount = liveCases.size,
+                            todayHearingsCount = liveHearings.count { hearing ->
+                                java.time.Instant.ofEpochMilli(hearing.hearingDateMillis)
+                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                            },
+                            overdueAlertsCount = uiState.overdueAlertsCount,
+                            pendingFeesTotal = "${totalCollected - totalExpenses} ر.ي",
+                            hearingsList = liveHearings,
+                            onNavigateToSection = { selectedRoute -> currentRoute = selectedRoute },
+                            onOpenHearingUpdate = { currentRoute = "HEARINGS" },
+                            onOpenAiAssistant = { currentRoute = "AI_DRAFTER" },
+                            onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
+                        )
+                        "CASES" -> CasesAndClientsScreen(
+                            cases = liveCases,
+                            clients = liveClients,
+                            onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
+        viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
+                            },
+                            onSelectCase = { caseId ->
+                                selectedCaseNumberFilter = liveCases.firstOrNull { it.caseId == caseId }?.caseNumber
+                                currentRoute = "HEARINGS"
+                            },
+                            onPrintSelected = { ids ->
+                                pendingPrint = PendingPrintRequest.Cases(ids)
+                            },
+                            onToolbarAction = { action ->
+                                when (action) {
+                                    "BACK" -> currentRoute = "DASHBOARD"
+                                    "PRINT" -> lifecycleScope.launch {
+                                        runCatching { viewModel.buildCasesPrintText() }
+                                            .onSuccess { body -> printReport("سجل القضايا", body, docPrinter) }
+                                            .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة القضايا", Toast.LENGTH_LONG).show() }
+                                    }
+                                    else -> viewModel.handleToolbarAction(action)
+                                }
+                            }
+                        )
+                        "CLIENTS" -> {
+                            val clientOps = remember { com.smartlawyer.office.data.repository.ClientRepositoryOps(this@MainActivity) }
+                            var clientQuery by remember { mutableStateOf("") }
+                            var selectedClient by remember { mutableStateOf<com.smartlawyer.office.data.local.ClientEntity?>(null) }
+                            val clients by remember(clientQuery) { clientOps.observeClients(clientQuery, includeArchived = true) }.collectAsState(initial = emptyList())
+                            val cCases by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeClientCases(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            val cCounts by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeCaseCounts(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            val cLogs by remember(selectedClient?.clientId) {
+                                val id = selectedClient?.clientId
+                                if (id != null) clientOps.observeAuditLogs(id) else kotlinx.coroutines.flow.flowOf(emptyList())
+                            }.collectAsState(initial = emptyList())
+                            ClientsManagementScreen(
+                                clients = clients,
+                                searchQuery = clientQuery,
+                                selectedClient = selectedClient,
+                                clientCases = cCases,
+                                caseCounts = cCounts,
+                                auditLogs = cLogs,
+                                onSearchChange = { clientQuery = it },
+                                onSelectClient = { selectedClient = it },
+                                onSaveNew = { draft -> lifecycleScope.launch { clientOps.registerClient(draft) } },
+                                onSaveEdit = { id, draft -> lifecycleScope.launch { clientOps.updateClientWithHistory(id, draft) } },
+                                onArchive = { id -> lifecycleScope.launch { clientOps.archiveClient(id) } },
+                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                            )
+                        }
+                        "HEARINGS" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+                            val filteredHearings = remember(liveHearings, selectedCaseNumberFilter) {
+                                val f = selectedCaseNumberFilter
+                                if (f.isNullOrBlank()) liveHearings
+                                else liveHearings.filter { it.caseNumber == f }
+                            }
+                            if (!selectedCaseNumberFilter.isNullOrBlank()) {
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("جلسات القضية رقم: $selectedCaseNumberFilter", fontWeight = FontWeight.Bold)
+                                    androidx.compose.material3.TextButton(onClick = { selectedCaseNumberFilter = null }) {
+                                        Text("عرض كل الجلسات")
+                                    }
+                                }
+                            }
+                            HearingsAndDeadlinesScreen(
+                                cases = liveCases,
+                                hearings = filteredHearings,
+                                clients = liveClients,
+                                onScheduleHearing = { cId, cNum, cl, dMs, t, law, reminder, court, circuit ->
+                                    viewModel.scheduleRealHearing(cId, cNum, cl, dMs, t, law, reminder, court, circuit)
+                                },
+                                onAttachDocument = { hId, cId, uri ->
+                                    viewModel.attachDocumentToHearing(hId, cId, uri)
+                                },
+                                onToolbarAction = { action ->
+                                    when (action) {
+                                        "BACK" -> {
+                                            if (!selectedCaseNumberFilter.isNullOrBlank()) {
+                                                selectedCaseNumberFilter = null
+                                                currentRoute = "CASES"
+                                            } else {
+                                                currentRoute = "DASHBOARD"
+                                            }
+                                        }
+                                        "PRINT" -> lifecycleScope.launch {
+                                            val selectedId = selectedCaseNumberFilter?.let { number ->
+                                                liveCases.firstOrNull { it.caseNumber == number }?.caseId
+                                            }
+                                            if (!selectedCaseNumberFilter.isNullOrBlank() && selectedId == null) {
+                                                Toast.makeText(this@MainActivity, "تعذر تحديد القضية المختارة للطباعة", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                val title = selectedCaseNumberFilter?.let { "ملف القضية $it" } ?: "سجل الجلسات"
+                                                val rows = viewModel.liveHearingsList.value
+                                        val ids: List<Long> = if (selectedId != null)
+                                            rows.filter { it.caseId == selectedId }.map { it.hearingId }
+                                        else
+                                            rows.map { it.hearingId }
+                                        pendingPrint = PendingPrintRequest.Hearings(ids)
+                                            }
+                                        }
+                                        else -> viewModel.handleToolbarAction(action)
+                                    }
+                                }
+                            )
+                        }
+                        "FINANCIALS" -> FinancialsScreen(
+                            totalAgreed = totalCollected,
+                            totalCollected = totalCollected,
+                            totalExpenses = totalExpenses,
+                            transactions = liveFinancials,
+                            onAddTransaction = { isReceipt, amount, desc, receiptNo ->
+                                viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo)
+                            },
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                        )
+                        "ARCHIVE", "LIBRARY", "SCANNER" -> ArchiveAndScannerScreen(
+                            localLibraryPath = localLibraryPath,
+                            documents = emptyList(),
+                            onChangeLibraryPath = { newPath ->
+                                localLibraryPath = newPath
+                                viewModel.indexRealLocalLibraryFolder(newPath)
+                            },
+                            onLaunchCameraScanner = { _ ->
+                                documentScanner.getStartScanIntent(this@MainActivity)
+                                    .addOnSuccessListener { scannerLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+                            },
+                            onImportAudioOrVideo = { mediaPickerLauncher.launch("*/*") },
+                            onSearchByContent = {},
+                            onOpenDocument = {},
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) },
+
+                            onPrintSelected = { ids ->
+                                lifecycleScope.launch {
+                                    runCatching { viewModel.buildDocumentsPrintText(ids) }
+                                        .onSuccess { body ->
+                                            printReport("سجل المستندات المؤرشفة المحددة", body, docPrinter)
+                                        }
+                                        .onFailure { error ->
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "فشل تجهيز الطباعة: ${error.message}",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                }
+                            }
+                        )
+                        "AI_DRAFTER" -> LegalDraftingStudioScreen(
+                            initialDraftText = uiState.currentDraftText,
+                            citedReferences = uiState.citedReferences,
+                            onGenerateWithAi = { country, court, docType, prompt ->
+                                viewModel.generateLegalDocument(null, country, court, docType, prompt)
+                            },
+                            onExportWord = { title, body ->
+                                val outFile = File(getExternalFilesDir(null), "$title.docx")
+                                docPrinter.exportTextToRtlDocx(title, body, outFile)
+                                Toast.makeText(this, "تم التصدير إلى Word: ${outFile.name}", Toast.LENGTH_LONG).show()
+                            },
+                            onExportPdfAndPrint = { title, body ->
+                                val config = PrintPageConfig()
+    docPrinter.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+        docPrinter.renderLegalTextToPdf(title, body, selectedConfig, outputPdf)
+    }
+},
+onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+)
+"SETTINGS" -> SettingsScreen(
+currentApiKey = viewModel.cloudAiClient.getApiKey(),
+onSaveApiKey = { key ->
+viewModel.cloudAiClient.saveApiKey(key)
+Toast.makeText(this, "تم حفظ مفتاح الذكاء الاصطناعي وتفعيله", Toast.LENGTH_SHORT).show()
+},
+onCreateBackup = { pass ->
+lifecycleScope.launch {
+val archiveDir = File(getExternalFilesDir(null), "SmartLawyerArchive")
+val destZip = File(getExternalFilesDir(null), "Backup_${System.currentTimeMillis()}.zip")
+securityManager.createEncryptedBackup(pass, archiveDir, destZip)
+Toast.makeText(this@MainActivity, "تم إنشاء النسخة المشفرة: ${destZip.name}", Toast.LENGTH_LONG).show()
+}
+},
+onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+)
+}
+if (uiState.isLoading) {
+Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+
+        pendingPrint?.let { req ->
+            when (req) {
+                is PendingPrintRequest.Cases -> PrintOptionsDialog(
+                    title = "طباعة القضايا المحددة",
+                    columns = caseColumnOptions,
+                    rows = liveCases.filter { it.caseId in req.ids }
+                        .map { PrintRowOption(it.caseId, "قضية ${it.caseNumber}/${it.year} - ${it.clientName}") },
+                    onDismiss = { pendingPrint = null },
+                    onConfirm = { cols, rowIds ->
+                        pendingPrint = null
+                        lifecycleScope.launch {
+                            runCatching {
+                                viewModel.buildCasesPrintTable(caseIds = rowIds.toList(), selectedColumns = cols)
+                            }.onSuccess { table ->
+                                printTableReport("سجل القضايا المحددة", table, docPrinter)
+                            }.onFailure { e ->
+                                Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                )
+                is PendingPrintRequest.Hearings -> PrintOptionsDialog(
+                    title = "طباعة الجلسات المحددة",
+                    columns = hearingColumnOptions,
+                    rows = liveHearings.filter { it.hearingId in req.ids }
+                        .map { PrintRowOption(it.hearingId, "${it.dateAndTime} - ${it.caseNumber}") },
+                    onDismiss = { pendingPrint = null },
+                    onConfirm = { cols, rowIds ->
+                        pendingPrint = null
+                        lifecycleScope.launch {
+                            runCatching {
+                                viewModel.buildHearingsPrintTable(hearingIds = rowIds.toList(), selectedColumns = cols)
+                            }.onSuccess { table ->
+                                printTableReport("سجل الجلسات المحددة", table, docPrinter)
+                            }.onFailure { e ->
+                                Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                )
+            }
+        }
+}
+}
+}
+}
+
+    private fun printReport(title: String, body: String, printer: DocumentConverterAndPrinter) {
+        if (body.isBlank() || body.startsWith("لا توجد")) {
+            Toast.makeText(this, body.ifBlank { "لا توجد بيانات للطباعة" }, Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val config = PrintPageConfig()
+        printer.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+            printer.renderLegalTextToPdf(title, body, selectedConfig, outputPdf)
+        }
+            Toast.makeText(this, "تم تجهيز التقرير؛ اختر الطابعة أو حفظ بصيغة PDF", Toast.LENGTH_LONG).show()
+        }.onFailure { error ->
+            Toast.makeText(this, error.message ?: "تعذرت معالجة ملف الطباعة", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private sealed class PendingPrintRequest {
+        data class Cases(val ids: List<Long>) : PendingPrintRequest()
+        data class Hearings(val ids: List<Long>) : PendingPrintRequest()
+    }
+
+    private fun printTableReport(
+        title: String,
+        table: Pair<List<String>, List<List<String>>>,
+        printer: DocumentConverterAndPrinter
+    ) {
+        val (headers, rows) = table
+        if (headers.isEmpty() || rows.isEmpty()) {
+            Toast.makeText(this, "لا توجد بيانات للطباعة", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val config = PrintPageConfig()
+        printer.printPdfDocument(title, config) { selectedConfig, outputPdf ->
+            printer.renderTableToPdf(title, headers, rows, selectedConfig, outputPdf)
+        }
+            Toast.makeText(this, "تم تجهيز الجدول؛ اختر الطابعة أو احفظ PDF", Toast.LENGTH_LONG).show()
+        }.onFailure { error ->
+            Toast.makeText(this, error.message ?: "تعذرت معالجة الطباعة", Toast.LENGTH_LONG).show()
+        }
+    }
+
+}
