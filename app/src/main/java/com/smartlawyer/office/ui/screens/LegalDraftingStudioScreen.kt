@@ -33,8 +33,12 @@ fun LegalDraftingStudioScreen(
             OutlinedTextField(value = court, onValueChange = { court = it }, label = { Text("المحكمة المختصة") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = docType, onValueChange = { docType = it }, label = { Text("نوع المحرر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("الوقائع والطلبات") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-            Button(onClick = { onGenerateWithAi(country, court, docType, prompt) }, modifier = Modifier.fillMaxWidth()) { Text("صياغة بالذكاء الاصطناعي والمكتبة") }
+            Button(onClick = { onGenerateWithAi(country, court, docType, prompt) }, enabled = prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("صياغة بالذكاء الاصطناعي والمكتبة") }
             OutlinedTextField(value = draftBody, onValueChange = { draftBody = it }, label = { Text("المسودة القانونية") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
+            if (citedReferences.isNotEmpty()) {
+                Text("المراجع القانونية المستشهد بها:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                citedReferences.forEach { ref -> Text("• $ref", fontSize = 12.sp) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onExportWord("مذكرة_قانونية", draftBody) }, modifier = Modifier.weight(1f)) { Text("تصدير Word") }
                 OutlinedButton(onClick = { onExportPdfAndPrint("مذكرة_قانونية", draftBody) }, modifier = Modifier.weight(1f)) { Text("طباعة PDF") }

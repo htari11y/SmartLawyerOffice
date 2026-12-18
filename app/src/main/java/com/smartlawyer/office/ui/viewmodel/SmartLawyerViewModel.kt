@@ -127,6 +127,18 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+        fun registerArchivedUri(uri: android.net.Uri, defaultTitle: String, category: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var name = defaultTitle
+            getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) { val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) ?: name }
+            }
+            val ext = name.substringAfterLast('.', "pdf").lowercase(Locale.ROOT)
+            db.documentDao().insertDocument(DocumentEntity(caseId = null, clientId = null, title = name, filePath = uri.toString(), fileExtension = ext, docCategory = category, extractedText = "", tags = category))
+            _uiState.update { it.copy(statusMessage = "تم حفظ الملف في الأرشيف: $name") }
+        }
+    }
+
     suspend fun getDocumentById(docId: Long): DocumentEntity? = withContext(Dispatchers.IO) {
         db.documentDao().getDocumentsByIds(listOf(docId)).firstOrNull()
     }

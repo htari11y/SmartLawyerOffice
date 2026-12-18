@@ -117,15 +117,15 @@ class MainActivity : FragmentActivity() {
                 val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == RESULT_OK) {
                         val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-                        if (scanResult?.pdf?.uri != null) {
-                            Toast.makeText(this@MainActivity, "تم مسح المستند وحفظه كـ PDF", Toast.LENGTH_LONG).show()
+                        scanResult?.pdf?.uri?.let { pdfUri ->
+                            viewModel.registerArchivedUri(pdfUri, "مستند_ممسوح_${System.currentTimeMillis()}.pdf", "مستند ممسوح")
                         }
                     }
                 }
 
                 val mediaPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                     if (uri != null) {
-                        Toast.makeText(this@MainActivity, "تم استيراد الملف بنجاح", Toast.LENGTH_LONG).show()
+                        viewModel.registerArchivedUri(uri, "ملف_وسائط_${System.currentTimeMillis()}", "وسائط مستوردة")
                     }
                 }
 
