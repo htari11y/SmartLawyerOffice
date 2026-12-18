@@ -22,8 +22,3 @@ app-debug-OLD-*.apk
 SmartLawyerOffice-Debug-APK/
 APPLY-INSTRUCTIONS-AR.txt
 README-AR.md
-
-# local backups/packages (not source)
-hearings_source_package/
-SmartLawyerOffice/
-*.zip
