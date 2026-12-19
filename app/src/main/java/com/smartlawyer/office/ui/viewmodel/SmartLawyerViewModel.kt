@@ -406,7 +406,6 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             if (hearingIds.isEmpty()) caseId else null
         )
         val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
-        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
         val rows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
@@ -484,6 +483,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null
         )
+        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
         val rows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }

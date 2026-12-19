@@ -252,6 +252,7 @@ private fun HearingRecordDialog(
     val hDateStr = remember(item.hearingDateMillis) {
         if (item.hearingDateMillis > 0L) Instant.ofEpochMilli(item.hearingDateMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString() else LocalDate.now().toString()
     }
+    val needNext = status in listOf("انعقدت", "تأجيل", "تأجلت")
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text("سجل الجلسة #${item.hearingId} (قضية ${item.caseNumber})") },
@@ -280,8 +281,7 @@ private fun HearingRecordDialog(
                     OutlinedTextField(value = minutesText, onValueChange = { minutesText = it }, label = { Text("11. محضر الجلسة (ضغط مطول للاستيراد)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 }
                 if (showImportBtn) { OutlinedButton(onClick = onAttach, modifier = Modifier.fillMaxWidth()) { Text("📎 استيراد ملف أو صورة لمحضر الجلسة") } }
-                val needNext = status in listOf("انعقدت", "تأجيل", "تأجلت")
-                if (needNext) {
+                                if (needNext) {
                     OutlinedButton(onClick = {
                         val b = nextDate ?: LocalDate.now().plusDays(7)
                         DatePickerDialog(ctx, { _, y, m, d -> nextDate = LocalDate.of(y, m + 1, d); errText = null }, b.year, b.monthValue - 1, b.dayOfMonth).show()
