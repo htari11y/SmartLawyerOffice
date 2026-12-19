@@ -100,7 +100,8 @@ class DocumentConverterAndPrinter(private val context: Context) {
         headers: List<String>,
         rows: List<List<String>>,
         config: PrintPageConfig,
-        outputPdf: File
+        outputPdf: File,
+        officeHeader: String = "مكتب المحامي ؛ محمد يوسف الهتاري"
     ) {
         val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)

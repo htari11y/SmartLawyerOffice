@@ -518,6 +518,17 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         headers to data
     }
 
+    fun getOfficeName(): String = getApplication<Application>()
+        .getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
+        .getString("office_header_name", "مكتب المحامي ؛ محمد يوسف الهتاري") ?: "مكتب المحامي ؛ محمد يوسف الهتاري"
+
+    fun saveOfficeName(name: String) {
+        val clean = name.trim().ifEmpty { "مكتب المحامي ؛ محمد يوسف الهتاري" }
+        getApplication<Application>().getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
+            .edit().putString("office_header_name", clean).apply()
+        _uiState.update { it.copy(statusMessage = "تم حفظ اسم المكتب: $clean") }
+    }
+
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
     }
