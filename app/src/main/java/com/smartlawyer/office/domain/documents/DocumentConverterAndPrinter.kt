@@ -104,7 +104,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
         rows: List<List<String>>,
         config: PrintPageConfig,
         outputPdf: File,
-        officeHeader: String = "مكتب المحامي ؛ محمد يوسف الهتاري"
+        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null
     ) {
         val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
