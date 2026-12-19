@@ -148,7 +148,7 @@ fun CasesAndClientsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding).imePadding()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -335,6 +335,7 @@ private fun AddCaseDialog(
     val validYear = year.toIntOrNull()?.let { it in 1..9999 } == true
 
     AlertDialog(
+        modifier = Modifier.imePadding(),
         onDismissRequest = onDismiss,
         title = { Text(if (initialCase == null) "تسجيل قضية جديدة" else "تعديل بيانات القضية", fontWeight = FontWeight.Bold) },
         text = {

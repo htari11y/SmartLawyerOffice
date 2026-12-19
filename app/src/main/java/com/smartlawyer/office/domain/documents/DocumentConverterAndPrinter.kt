@@ -134,14 +134,33 @@ class DocumentConverterAndPrinter(private val context: Context) {
 
         // عدد الأعمدة
         val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
-        val weights = (0 until colCount).map { idx ->
-            val hL = headers.getOrNull(idx)?.length ?: 4
-            val rL = rows.maxOfOrNull { it.getOrNull(idx)?.length ?: 0 } ?: 4
-            maxOf(hL, minOf(rL, 45), 4).toFloat()
+        val minWidths = (0 until colCount).map { idx ->
+            val hWords = (headers.getOrNull(idx) ?: "").split(" ")
+            val maxHW = hWords.maxOfOrNull { headerPaint.measureText(it) } ?: 24f
+            val maxRW = rows.maxOfOrNull { row ->
+                (row.getOrNull(idx) ?: "").split(" ").maxOfOrNull { cellPaint.measureText(it) } ?: 0f
+            } ?: 0f
+            (maxOf(maxHW, maxRW, 22f) + cellPadding * 2 + 4f)
         }
-        val totW = weights.sum().coerceAtLeast(1f)
-        val colWidths = weights.map { (it / totW) * contentWidth.toFloat() }
-        val colWidth = colWidths.firstOrNull() ?: (contentWidth.toFloat() / colCount.toFloat())
+        val desiredWidths = (0 until colCount).map { idx ->
+            val hFull = headerPaint.measureText(headers.getOrNull(idx) ?: "") + cellPadding * 2 + 4f
+            val rAvg = rows.maxOfOrNull { cellPaint.measureText((it.getOrNull(idx) ?: "").take(38)) } ?: 0f
+            maxOf(minWidths[idx], hFull, rAvg + cellPadding * 2)
+        }
+        val totalMin = minWidths.sum()
+        val totalDesired = desiredWidths.sum().coerceAtLeast(1f)
+        val avail = contentWidth.toFloat()
+        val colWidths = if (totalDesired <= avail) {
+            val extra = avail - totalDesired
+            desiredWidths.map { it + extra / colCount }
+        } else if (totalMin < avail) {
+            val flexSum = desiredWidths.indices.sumOf { (desiredWidths[it] - minWidths[it]).toDouble() }.toFloat().coerceAtLeast(1f)
+            val freeSpace = avail - totalMin
+            desiredWidths.indices.map { minWidths[it] + ((desiredWidths[it] - minWidths[it]) / flexSum) * freeSpace }
+        } else {
+            minWidths.map { (it / totalMin) * avail }
+        }
+        val colWidth = colWidths.firstOrNull() ?: (avail / colCount.toFloat())
 
         fun layoutCell(text: String, paint: TextPaint, width: Float, maxLines: Int = 6): StaticLayout {
             val truncated = if (text.length > 220) text.substring(0, 220) + "…" else text

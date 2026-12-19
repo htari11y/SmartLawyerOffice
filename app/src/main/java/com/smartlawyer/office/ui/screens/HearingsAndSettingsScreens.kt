@@ -92,7 +92,7 @@ fun HearingsAndDeadlinesScreen(
             }
         })
     }) { pad ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(pad).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(pad).imePadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("إدارة الجلسات والمواعيد القضائية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
             item { Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("+ تسجيل جلسة جديدة") } }
             item {
@@ -254,6 +254,7 @@ private fun HearingRecordDialog(
     }
     val needNext = status in listOf("انعقدت", "تأجيل", "تأجلت")
     AlertDialog(
+        modifier = Modifier.imePadding(),
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text("سجل الجلسة #${item.hearingId} (قضية ${item.caseNumber})") },
         text = {
@@ -332,7 +333,7 @@ fun SettingsScreen(currentApiKey: String, onSaveApiKey: (String) -> Unit, onCrea
     var apiKeyInput by remember { mutableStateOf(currentApiKey) }
     var backupPassword by remember { mutableStateOf("") }
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("إعدادات النظام والذكاء الاصطناعي والأمان", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

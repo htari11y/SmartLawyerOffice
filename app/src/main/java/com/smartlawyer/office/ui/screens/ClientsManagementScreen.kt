@@ -64,7 +64,7 @@ fun ClientsManagementScreen(
         }
     }) }) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
@@ -188,6 +188,7 @@ private fun ClientFormDialog(
     var poaNotes by remember { mutableStateOf(initial?.powerOfAttorneyNotes ?: "") }
 
     AlertDialog(
+        modifier = Modifier.imePadding(),
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "تسجيل موكل جديد" else "تعديل بيانات الموكل #${initial.serialNumber}") },
         text = {

@@ -90,16 +90,20 @@ class MainActivity : FragmentActivity() {
                 val hearingColumnOptions = remember {
                     listOf(
                         PrintColumnOption("number", "#"),
-                        PrintColumnOption("date", "التاريخ"),
-                        PrintColumnOption("time", "الوقت"),
-                        PrintColumnOption("case", "القضية"),
-                        PrintColumnOption("client", "الموكل"),
+                        PrintColumnOption("case", "رقم القضية"),
+                        PrintColumnOption("client", "اسم الموكل"),
+                        PrintColumnOption("capacity", "صفته"),
+                        PrintColumnOption("opponent", "اسم الخصم"),
                         PrintColumnOption("court", "المحكمة"),
-                        PrintColumnOption("status", "الحالة"),
+                        PrintColumnOption("judge", "اسم القاضي"),
+                        PrintColumnOption("date", "تاريخ الجلسة"),
+                        PrintColumnOption("status", "حالة الجلسة"),
                         PrintColumnOption("decision", "قرار المحكمة"),
-                        PrintColumnOption("notes", "الملاحظات"),
+                        PrintColumnOption("minutes", "محضر الجلسة"),
                         PrintColumnOption("next", "الموعد القادم"),
-                        PrintColumnOption("postpone", "سبب التأجيل")
+                        PrintColumnOption("time", "الوقت"),
+                        PrintColumnOption("lawyer", "المحامي الحاضر"),
+                        PrintColumnOption("notes", "الملاحظات")
                     )
                 }
 
