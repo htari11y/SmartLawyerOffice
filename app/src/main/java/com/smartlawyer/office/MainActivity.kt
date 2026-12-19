@@ -198,9 +198,9 @@ class MainActivity : FragmentActivity() {
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
                             clients = liveClients,
-                            onAddNewCase = { num, yr, client, court, judge, subj, opponents ->
-        viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents)
-                            },
+                            onAddNewCase = { num, yr, client, court, judge, subj, opponents, cap -> viewModel.createAndSaveCase(num, yr, client, court, judge, subj, opponents, cap) },
+                            onEditCase = { id, num, yr, cl, cap, crt, jdg, subj, opp -> viewModel.editExistingCase(id, num, yr, cl, cap, crt, jdg, subj, opp) },
+                            onDeleteCase = { id -> viewModel.deleteCase(id) },
                             onSelectCase = { caseId ->
                                 selectedCaseIdForDetails = caseId
                                 currentRoute = "CASE_DETAILS"
