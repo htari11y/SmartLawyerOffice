@@ -278,10 +278,12 @@ private fun HearingRecordDialog(
                         decisionPresets.forEach { pr -> DropdownMenuItem(text = { Text(pr) }, onClick = { decisionText = pr; expDecision = false }) }
                     }
                 }
-                Box(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { showImportBtn = true })) {
-                    OutlinedTextField(value = minutesText, onValueChange = { minutesText = it }, label = { Text("11. محضر الجلسة (ضغط مطول للاستيراد)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                val clipMgr = androidx.compose.ui.platform.LocalClipboardManager.current
+                OutlinedTextField(value = minutesText, onValueChange = { minutesText = it }, label = { Text("11. محضر الجلسة (كتابة / نسخ / استيراد)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onAttach, modifier = Modifier.weight(1f)) { Text("📎 استيراد ملف/صورة", fontSize = 12.sp) }
+                    OutlinedButton(onClick = { clipMgr.getText()?.text?.let { minutesText = if (minutesText.isBlank()) it else "$minutesText\n$it" } }, modifier = Modifier.weight(0.8f)) { Text("📋 لصق نص", fontSize = 12.sp) }
                 }
-                if (showImportBtn) { OutlinedButton(onClick = onAttach, modifier = Modifier.fillMaxWidth()) { Text("📎 استيراد ملف أو صورة لمحضر الجلسة") } }
                                 if (needNext) {
                     OutlinedButton(onClick = {
                         val b = nextDate ?: LocalDate.now().plusDays(7)
