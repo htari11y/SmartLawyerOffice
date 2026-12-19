@@ -449,7 +449,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
                             runCatching {
                                 viewModel.buildCasesPrintTable(caseIds = rowIds.toList(), selectedColumns = cols)
                             }.onSuccess { table ->
-                                printTableReport("سجل القضايا المحددة", table, docPrinter)
+                                printTableReport("سجل القضايا المحددة", table, docPrinter, viewModel.getOfficialLetterhead("CASES", true))
                             }.onFailure { e ->
                                 Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
                             }
@@ -468,7 +468,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
                             runCatching {
                                 viewModel.buildHearingsPrintTable(hearingIds = rowIds.toList(), selectedColumns = cols)
                             }.onSuccess { table ->
-                                printTableReport("سجل الجلسات المحددة", table, docPrinter)
+                                printTableReport("سجل الجلسات المحددة", table, docPrinter, viewModel.getOfficialLetterhead("HEARINGS", true))
                             }.onFailure { e ->
                                 Toast.makeText(this@MainActivity, e.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show()
                             }
@@ -506,7 +506,8 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
     private fun printTableReport(
         title: String,
         table: Pair<List<String>, List<List<String>>>,
-        printer: DocumentConverterAndPrinter
+        printer: DocumentConverterAndPrinter,
+        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null
     ) {
         val (headers, rows) = table
         if (headers.isEmpty() || rows.isEmpty()) {
@@ -516,7 +517,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
         runCatching {
             val config = PrintPageConfig()
         printer.printPdfDocument(title, config) { selectedConfig, outputPdf ->
-            printer.renderTableToPdf(title, headers, rows, selectedConfig, outputPdf)
+            printer.renderTableToPdf(title, headers, rows, selectedConfig, outputPdf, letterhead = letterhead)
         }
             Toast.makeText(this, "تم تجهيز الجدول؛ اختر الطابعة أو احفظ PDF", Toast.LENGTH_LONG).show()
         }.onFailure { error ->

@@ -79,13 +79,16 @@ fun ArchiveAndScannerScreen(
         }
     ) { padding ->
 
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
             Text(
                 "الأرشفة الإلكترونية والماسح الذكي",
@@ -183,21 +186,18 @@ fun ArchiveAndScannerScreen(
                 fontSize = 16.sp
             )
 
+                }
+            }
             if (documents.isEmpty()) {
-                Text(
-                    "لا توجد مستندات مؤرشفة حالياً.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp)
-                )
+                item {
+                    Text(
+                        "لا توجد مستندات مؤرشفة حالياً.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             } else {
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(
+                items(
                         items = documents,
                         key = { it.docId }
                     ) { d ->
@@ -279,6 +279,5 @@ fun ArchiveAndScannerScreen(
                     }
                 }
             }
-        }
     }
 }

@@ -1,6 +1,8 @@
 package com.smartlawyer.office.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +43,7 @@ fun CaseDetailsScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
             when (selectedTab) {
-                0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                0 -> Column(modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("بيانات الخصوم ووكلائهم وعناوين التبليغ:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     OutlinedTextField(value = opponentsText, onValueChange = { opponentsText = it }, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("أسماء الخصوم وعناوينهم") })
                     Button(onClick = { onSaveOpponents(opponentsText) }, modifier = Modifier.fillMaxWidth()) { Text("حفظ بيانات الخصوم") }
