@@ -16,7 +16,7 @@ object HearingStatuses {
     const val EXCLUDED = "استبعاد"
     const val FOR_REVIEW = "للإطلاع"
 
-    val ALL = listOf(HELD, POSTPONED, EXCLUDED, STRUCK_OFF, FOR_REVIEW, RESERVED_FOR_JUDGMENT, JUDGMENT_ISSUED)
+    val ALL = listOf(HELD, "تأجيل", POSTPONED, EXCLUDED, JUDGMENT_ISSUED, STRUCK_OFF, FOR_REVIEW, RESERVED_FOR_JUDGMENT)
 }
 
 @Entity(

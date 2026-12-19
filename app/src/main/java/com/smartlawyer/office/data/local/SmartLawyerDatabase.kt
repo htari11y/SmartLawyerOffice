@@ -48,6 +48,7 @@ data class ClientEntity(
 data class CaseEntity(
     @PrimaryKey(autoGenerate = true) val caseId: Long = 0,
     val clientId: Long,
+    val clientCapacity: String = "مدعي",
     val caseNumber: String,
     val registrationYear: Int,
     val courtOrProsecution: String,
@@ -146,6 +147,7 @@ data class HearingWithCaseAndClient(
     val caseNumber: String,
     val registrationYear: Int,
     val clientName: String,
+    val clientCapacity: String = "مدعي",
     val caseCourt: String,
     val opponentsInfo: String,
     val clientId: Long,
@@ -203,16 +205,18 @@ interface ClientDao {
 
 @Dao
 interface HearingDao {
+    @Query("DELETE FROM hearings WHERE hearingId = :hearingId")
+    suspend fun deleteHearingById(hearingId: Long)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHearing(hearing: HearingEntity): Long
 
-    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.hearingId = :hearingId")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.clientCapacity, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.hearingId = :hearingId")
     suspend fun getHearingWithCaseAndClient(hearingId: Long): HearingWithCaseAndClient?
 
-    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.isMinutesUpdated = 0 AND h.isAlarmDismissed = 0 AND h.decisionCategory IN ('قادمة', 'مجدولة') ORDER BY h.hearingDate ASC")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.clientCapacity, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE h.isMinutesUpdated = 0 AND h.isAlarmDismissed = 0 AND h.decisionCategory IN ('قادمة', 'مجدولة') ORDER BY h.hearingDate ASC")
     suspend fun getUnupdatedActiveHearings(): List<HearingWithCaseAndClient>
 
-    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId ORDER BY h.hearingDate DESC, h.hearingId DESC")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.clientCapacity, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId ORDER BY h.hearingDate DESC, h.hearingId DESC")
     fun observeAllHearings(): Flow<List<HearingWithCaseAndClient>>
 
     @Query("SELECT * FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة') AND reminderAt IS NOT NULL AND isAlarmDismissed = 0")
@@ -230,7 +234,7 @@ interface HearingDao {
     @Query("SELECT * FROM hearings WHERE caseId = :caseId ORDER BY hearingDate DESC, hearingId DESC")
     fun observeCaseHearingsHistory(caseId: Long): Flow<List<HearingEntity>>
 
-    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE (:caseId IS NULL OR h.caseId = :caseId) ORDER BY h.hearingDate DESC, h.hearingId DESC")
+    @Query("SELECT h.*, c.caseNumber, c.registrationYear, cl.fullName AS clientName, c.clientCapacity, c.courtOrProsecution AS caseCourt, c.opponentsInfo, c.clientId AS clientId, (SELECT COUNT(*) FROM archived_documents d WHERE d.hearingId = h.hearingId) AS attachmentCount FROM hearings h INNER JOIN cases c ON h.caseId = c.caseId INNER JOIN clients cl ON c.clientId = cl.clientId WHERE (:caseId IS NULL OR h.caseId = :caseId) ORDER BY h.hearingDate DESC, h.hearingId DESC")
     suspend fun getAllHearingsForPrint(caseId: Long?): List<HearingWithCaseAndClient>
 
     @Query("SELECT * FROM hearings WHERE decisionCategory IN ('قادمة', 'مجدولة') ORDER BY hearingDate ASC")
@@ -279,6 +283,8 @@ interface DocumentDao {
 
 @Dao
 interface CaseDao {
+    @Query("DELETE FROM cases WHERE caseId = :caseId")
+    suspend fun deleteCaseById(caseId: Long)
     @Update
     suspend fun updateCase(caseEntity: CaseEntity)
 
@@ -321,6 +327,12 @@ interface LibraryDao {
     suspend fun getChunksByCountry(country: String): List<DocumentChunkEntity>
 }
 
+val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cases ADD COLUMN clientCapacity TEXT NOT NULL DEFAULT 'مدعي'")
+    }
+}
+
 @Database(
     entities = [
         ClientEntity::class,
@@ -332,7 +344,7 @@ interface LibraryDao {
         ClientAuditLogEntity::class,
         HearingAuditLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
@@ -357,7 +369,7 @@ abstract class SmartLawyerDatabase : RoomDatabase() {
                     "smart_lawyer_office.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                 INSTANCE = instance
                 instance

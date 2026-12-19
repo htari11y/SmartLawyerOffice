@@ -134,7 +134,14 @@ class DocumentConverterAndPrinter(private val context: Context) {
 
         // عدد الأعمدة
         val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
-        val colWidth = contentWidth.toFloat() / colCount.toFloat()
+        val weights = (0 until colCount).map { idx ->
+            val hL = headers.getOrNull(idx)?.length ?: 4
+            val rL = rows.maxOfOrNull { it.getOrNull(idx)?.length ?: 0 } ?: 4
+            maxOf(hL, minOf(rL, 45), 4).toFloat()
+        }
+        val totW = weights.sum().coerceAtLeast(1f)
+        val colWidths = weights.map { (it / totW) * contentWidth.toFloat() }
+        val colWidth = colWidths.firstOrNull() ?: (contentWidth.toFloat() / colCount.toFloat())
 
         fun layoutCell(text: String, paint: TextPaint, width: Float, maxLines: Int = 6): StaticLayout {
             val truncated = if (text.length > 220) text.substring(0, 220) + "…" else text
@@ -154,7 +161,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
         fun measureRow(cells: List<String>, paint: TextPaint): Float {
             var maxH = 0f
             for (c in cells) {
-                val lay = layoutCell(c, paint, colWidth - cellPadding * 2)
+                val lay = layoutCell(c, paint, colWidths.getOrElse(cells.indexOf(c)) { colWidth } - cellPadding * 2)
                 if (lay.height > maxH) maxH = lay.height.toFloat()
             }
             return maxH + cellPadding * 2
@@ -182,14 +189,15 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 stroke: Paint,
                 drawBg: Boolean
             ) {
-                for (col in 0 until colCount) {
-                    val left = x + col * colW
-                    if (drawBg && bg != null) {
-                        c.drawRect(left, yTop, left + colW, yTop + rowH, bg)
-                    }
-                    c.drawRect(left, yTop, left + colW, yTop + rowH, stroke)
-                    val text = cells.getOrElse(col) { "" }
-                    val lay = layoutCell(text, paint, colW - cellPadding * 2)
+                var rightEdge = x + contentWidth.toFloat()
+        for (col in 0 until colCount) {
+            val w = colWidths.getOrElse(col) { colW }
+            val left = rightEdge - w
+            if (drawBg && bg != null) c.drawRect(left, yTop, rightEdge, yTop + rowH, bg)
+            c.drawRect(left, yTop, rightEdge, yTop + rowH, stroke)
+            val text = cells.getOrElse(col) { "" }
+            val lay = layoutCell(text, paint, (w - cellPadding * 2).coerceAtLeast(10f))
+            rightEdge = left
                     c.save()
                     c.translate(left + cellPadding, yTop + cellPadding)
                     lay.draw(c)

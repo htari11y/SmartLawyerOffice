@@ -37,6 +37,13 @@ class SmartLawyerRepository(private val context: Context) {
     fun observeDocumentsForCase(caseId: Long): Flow<List<DocumentEntity>> = documentDao.observeDocumentsForCase(caseId)
     fun observeTransactionsForCase(caseId: Long): Flow<List<FinancialTransactionEntity>> = financialDao.observeTransactionsForCase(caseId)
 
+    suspend fun updateFullCase(id: Long, num: String, yr: Int, cl: String, cap: String, crt: String, jdg: String, subj: String, opp: String) = withContext(Dispatchers.IO) {
+        val cur = caseDao.getCaseById(id) ?: return@withContext
+        val cId = clientDao.findClientByName(cl.trim())?.clientId ?: cur.clientId
+        caseDao.updateCase(cur.copy(clientId = cId, caseNumber = num.trim(), registrationYear = yr, clientCapacity = cap.trim().ifEmpty { "مدعي" }, courtOrProsecution = crt.trim(), judgeName = jdg.trim(), subject = subj.trim(), opponentsInfo = opp.trim(), updatedAt = System.currentTimeMillis()))
+    }
+    suspend fun deleteCase(id: Long) = withContext(Dispatchers.IO) { caseDao.deleteCaseById(id) }
+    suspend fun deleteHearing(id: Long) = withContext(Dispatchers.IO) { hearingDao.deleteHearingById(id) }
     suspend fun updateCaseOpponents(caseId: Long, newOpponents: String) = withContext(Dispatchers.IO) {
         val current = caseDao.getCaseById(caseId) ?: return@withContext
         caseDao.updateCase(current.copy(opponentsInfo = newOpponents.trim(), updatedAt = System.currentTimeMillis()))
@@ -50,7 +57,8 @@ class SmartLawyerRepository(private val context: Context) {
         judgeName: String,
         subject: String,
         opponentsInfo: String = "",
-        agreedFees: Double = 0.0
+        agreedFees: Double = 0.0,
+        clientCapacity: String = "مدعي"
     ): Long = withContext(Dispatchers.IO) {
         val cleanClient = clientName.trim()
         val existingClient = clientDao.findClientByName(cleanClient)
@@ -61,6 +69,7 @@ class SmartLawyerRepository(private val context: Context) {
         caseDao.insertCase(
             CaseEntity(
                 clientId = clientId,
+                clientCapacity = clientCapacity.trim().ifEmpty { "مدعي" },
                 caseNumber = caseNumber.trim(),
                 registrationYear = year,
                 courtOrProsecution = courtName.trim(),

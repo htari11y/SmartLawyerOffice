@@ -61,7 +61,9 @@ data class CaseUiItem(
     val judgeName: String,
     val stage: String,
     val status: String,
-    val opponentsInfo: String = ""
+    val opponentsInfo: String = "",
+    val clientCapacity: String = "مدعي",
+    val subject: String = ""
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -69,14 +71,18 @@ data class CaseUiItem(
 fun CasesAndClientsScreen(
     cases: List<CaseUiItem>,
     clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
-    onAddNewCase: (number: String, year: String, client: String, court: String, judge: String, subject: String, opponents: String) -> Unit,
+    onAddNewCase: (number: String, year: String, client: String, court: String, judge: String, subject: String, opponents: String, capacity: String) -> Unit,
+    onEditCase: (caseId: Long, number: String, year: String, client: String, capacity: String, court: String, judge: String, subject: String, opponents: String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onDeleteCase: (Long) -> Unit = {},
     onSelectCase: (Long) -> Unit,
     onToolbarAction: (String) -> Unit,
     dataNotice: String? = null,
     onPrintSelected: (List<Long>) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    val screenCtx = androidx.compose.ui.platform.LocalContext.current
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingCase by remember { mutableStateOf<CaseUiItem?>(null) }
     var selectedCaseIds by remember { mutableStateOf(setOf<Long>()) }
     var selectionMode by remember { mutableStateOf(false) }
 
@@ -93,13 +99,16 @@ fun CasesAndClientsScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showAddDialog || editingCase != null) {
         AddCaseDialog(
+            initialCase = editingCase,
             clients = clients,
-            onDismiss = { showAddDialog = false },
-            onConfirm = { number, year, client, court, judge, subject, opponents ->
-                onAddNewCase(number, year, client, court, judge, subject, opponents)
-                showAddDialog = false
+            onDismiss = { showAddDialog = false; editingCase = null },
+            onConfirm = { number, year, client, capacity, court, judge, subject, opponents ->
+                val target = editingCase
+                if (target == null) onAddNewCase(number, year, client, court, judge, subject, opponents, capacity)
+                else onEditCase(target.caseId, number, year, client, capacity, court, judge, subject, opponents)
+                showAddDialog = false; editingCase = null
             }
         )
     }
@@ -109,7 +118,17 @@ fun CasesAndClientsScreen(
             SmartLawyerActionToolbar(
                 onActionTriggered = { action ->
                     when (action) {
-                        "ADD" -> showAddDialog = true
+                        "ADD" -> { editingCase = null; showAddDialog = true }
+                        "EDIT" -> {
+                            val found = cases.firstOrNull { it.caseId in selectedCaseIds }
+                            if (found != null) editingCase = found
+                            else android.widget.Toast.makeText(screenCtx, "حدد قضية بالضغط المطوّل أولاً لتعديلها", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        "DELETE" -> {
+                            val id = selectedCaseIds.firstOrNull()
+                            if (id != null) { onDeleteCase(id); selectedCaseIds = emptySet(); selectionMode = false }
+                            else android.widget.Toast.makeText(screenCtx, "حدد قضية بالضغط المطوّل أولاً لحذفها", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                         "PRINT" -> onPrintSelected(selectedCaseIds.toList())
                         else -> onToolbarAction(action)
                     }
@@ -240,7 +259,7 @@ fun CasesAndClientsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        "الموكل: ${item.clientName}",
+                                        "الموكل: ${item.clientName} (${item.clientCapacity})",
                                         fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -297,25 +316,27 @@ fun CasesAndClientsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddCaseDialog(
+    initialCase: CaseUiItem? = null,
     clients: List<com.smartlawyer.office.data.local.ClientEntity> = emptyList(),
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String, String, String, String) -> Unit
+    onConfirm: (String, String, String, String, String, String, String, String) -> Unit
 ) {
-    var caseNumber by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf("2026") }
-    var clientName by remember { mutableStateOf("") }
+    var caseNumber by remember { mutableStateOf(initialCase?.caseNumber ?: "") }
+    var year by remember { mutableStateOf(initialCase?.year?.toString() ?: "2026") }
+    var clientName by remember { mutableStateOf(initialCase?.clientName ?: "") }
+    var clientCapacity by remember { mutableStateOf(initialCase?.clientCapacity ?: "مدعي") }
     var selectedClientPhone by remember { mutableStateOf("") }
     var clientDropdownExpanded by remember { mutableStateOf(false) }
     val dialogContext = androidx.compose.ui.platform.LocalContext.current
-    var courtName by remember { mutableStateOf("") }
-        var opponentsInfo by remember { mutableStateOf("") }
-var judgeName by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf("") }
+    var courtName by remember { mutableStateOf(initialCase?.courtName ?: "") }
+    var opponentsInfo by remember { mutableStateOf(initialCase?.opponentsInfo ?: "") }
+    var judgeName by remember { mutableStateOf(initialCase?.judgeName ?: "") }
+    var subject by remember { mutableStateOf(initialCase?.subject ?: "") }
     val validYear = year.toIntOrNull()?.let { it in 1..9999 } == true
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تسجيل قضية جديدة", fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialCase == null) "تسجيل قضية جديدة" else "تعديل بيانات القضية", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,6 +416,7 @@ var judgeName by remember { mutableStateOf("") }
                         }
                     }
                 }
+                OutlinedTextField(value = clientCapacity, onValueChange = { clientCapacity = it }, label = { Text("صفته (مدعي / مدعى عليه / مستأنف...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(
                     value = courtName,
                     onValueChange = { courtName = it },
@@ -437,6 +459,7 @@ var judgeName by remember { mutableStateOf("") }
                         caseNumber.trim(),
                         year,
                         clientName.trim(),
+                        clientCapacity.trim().ifEmpty { "مدعي" },
                         courtName.trim(),
                         judgeName.trim(),
                         subject.trim(),

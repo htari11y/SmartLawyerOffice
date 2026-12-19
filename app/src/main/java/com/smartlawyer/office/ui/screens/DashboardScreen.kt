@@ -83,6 +83,7 @@ data class UpcomingHearingUiModel(
     val hearingId: Long,
     val caseNumber: String,
     val clientName: String,
+    val clientCapacity: String = "مدعي",
     val courtName: String,
     val dateAndTime: String,
     val isOverdueMinutes: Boolean,
@@ -132,6 +133,7 @@ fun SmartLawyerDashboardScreen(
             DashboardMenuItem("CLIENTS", "الموكلون (سجل الموكلين)", Icons.Default.People),
             DashboardMenuItem("CASES", "القضايا (سجل القضايا)", Icons.Default.Gavel),
             DashboardMenuItem("HEARINGS", "الجلسات والتقويم الذكي", Icons.Default.Event),
+            DashboardMenuItem("DEADLINES", "حاسبة المدد القانونية", Icons.Default.Event),
             DashboardMenuItem(
                 "FINANCIALS", "الإدارة المالية والأتعاب",
                 Icons.Default.AccountBalanceWallet

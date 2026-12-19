@@ -299,6 +299,7 @@ val clientOps = viewModel.clientOps
                                     viewModel.attachDocumentToHearing(hId, cId, uri)
                                 },
                                 onOutcomeSaved = { viewModel.refreshDashboardData() },
+                                onDeleteHearing = { id -> viewModel.deleteHearing(id) },
                                 onPrintSelected = { ids ->
                                     if (ids.isEmpty()) Toast.makeText(this@MainActivity, "حدد جلسة واحدة على الأقل", Toast.LENGTH_SHORT).show()
                                     else pendingPrint = PendingPrintRequest.Hearings(ids)
@@ -407,7 +408,8 @@ val clientOps = viewModel.clientOps
 },
 onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
 )
-"SETTINGS" -> SettingsScreen(
+"DEADLINES" -> DeadlinesCalculatorScreen(onToolbarAction = { act -> if (act == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(act) })
+                        "SETTINGS" -> SettingsScreen(
 currentApiKey = viewModel.cloudAiClient.getApiKey(),
 onSaveApiKey = { key ->
 viewModel.cloudAiClient.saveApiKey(key)

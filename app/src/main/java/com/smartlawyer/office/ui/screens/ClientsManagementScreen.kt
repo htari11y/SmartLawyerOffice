@@ -39,6 +39,7 @@ fun ClientsManagementScreen(
     onArchive: (Long) -> Unit,
     onToolbarAction: (String) -> Unit
 ) {
+    val screenCtx = androidx.compose.ui.platform.LocalContext.current
     var editingClient by remember { mutableStateOf<ClientEntity?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
@@ -55,7 +56,13 @@ fun ClientsManagementScreen(
         )
     }
 
-    Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
+    Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = { act ->
+        when (act) {
+            "EDIT" -> if (selectedClient != null) { editingClient = selectedClient; showForm = true } else android.widget.Toast.makeText(screenCtx, "اختر موكلاً أولاً لتعديله", android.widget.Toast.LENGTH_SHORT).show()
+            "DELETE" -> if (selectedClient != null) { onArchive(selectedClient.clientId); onSelectClient(null) } else android.widget.Toast.makeText(screenCtx, "اختر موكلاً أولاً لحذفه/أرشفته", android.widget.Toast.LENGTH_SHORT).show()
+            else -> onToolbarAction(act)
+        }
+    }) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

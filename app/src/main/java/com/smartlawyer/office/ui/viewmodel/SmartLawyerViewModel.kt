@@ -49,6 +49,8 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     caseNumber = item.caseEntity.caseNumber,
                     year = item.caseEntity.registrationYear,
                     clientName = item.clientName,
+                    clientCapacity = item.caseEntity.clientCapacity,
+                    subject = item.caseEntity.subject,
                     courtName = item.caseEntity.courtOrProsecution,
                     judgeName = item.caseEntity.judgeName ?: "غير محدد",
                     stage = item.caseEntity.litigationStage,
@@ -70,6 +72,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                     hearingId = h.hearingId,
                     caseNumber = row.caseNumber,
                     clientName = row.clientName,
+                    clientCapacity = row.clientCapacity,
                     courtName = h.courtName?.takeIf { it.isNotBlank() } ?: row.caseCourt,
                     dateAndTime = "${fmt.format(Date(h.hearingDate))} • ${h.hearingTime}",
                     isOverdueMinutes = !h.isMinutesUpdated && h.hearingDate < System.currentTimeMillis(),
@@ -286,10 +289,15 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun createAndSaveCase(number: String, yearStr: String, client: String, court: String, judge: String, subject: String, opponentsInfo: String) {
+    fun editExistingCase(id: Long, num: String, yrStr: String, cl: String, cap: String, crt: String, jdg: String, subj: String, opp: String) {
+        viewModelScope.launch { repository.updateFullCase(id, num, yrStr.toIntOrNull() ?: 2026, cl, cap, crt, jdg, subj, opp); _uiState.update { it.copy(statusMessage = "تم تعديل بيانات القضية بنجاح") } }
+    }
+    fun deleteCase(id: Long) { viewModelScope.launch { repository.deleteCase(id); _uiState.update { it.copy(statusMessage = "تم حذف القضية") } } }
+    fun deleteHearing(id: Long) { viewModelScope.launch { repository.deleteHearing(id); refreshDashboardData(); _uiState.update { it.copy(statusMessage = "تم حذف الجلسة") } } }
+    fun createAndSaveCase(number: String, yearStr: String, client: String, court: String, judge: String, subject: String, opponentsInfo: String, clientCapacity: String = "مدعي") {
         viewModelScope.launch {
             val yr = yearStr.toIntOrNull() ?: 2026
-            repository.saveNewCaseWithClient(number, yr, client, court, judge, subject, opponentsInfo)
+            repository.saveNewCaseWithClient(number, yr, client, court, judge, subject, opponentsInfo, 0.0, clientCapacity)
             _uiState.update { it.copy(statusMessage = "تم حفظ القضية $number/$yr في قاعدة البيانات بنجاح") }
         }
     }
@@ -397,10 +405,12 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null
         )
+        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
+        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
         val rows = when {
-            hearingIds.isNotEmpty() -> allRows.filter { it.hearing.hearingId in hearingIds }
-            caseId != null -> allRows.filter { it.hearing.caseId == caseId }
-            else -> allRows
+            hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
+            caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
+            else -> sortedRows
         }
         if (rows.isEmpty()) return@withContext "لا توجد جلسات مسجلة للطباعة."
         val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
@@ -475,9 +485,9 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             if (hearingIds.isEmpty()) caseId else null
         )
         val rows = when {
-            hearingIds.isNotEmpty() -> allRows.filter { it.hearing.hearingId in hearingIds }
-            caseId != null -> allRows.filter { it.hearing.caseId == caseId }
-            else -> allRows
+            hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
+            caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
+            else -> sortedRows
         }
         if (rows.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
 

@@ -19,20 +19,44 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 object LegalDeadlineEngine {
+    fun isExcludedNonWorkingDay(
+        date: LocalDate,
+        judicialBreakRange: ClosedRange<LocalDate>? = null,
+        extraHolidays: Set<LocalDate> = emptySet()
+    ): Boolean {
+        if (date.dayOfWeek == DayOfWeek.FRIDAY) return true
+        if (extraHolidays.contains(date)) return true
+        if (judicialBreakRange != null && date in judicialBreakRange) return true
+        // العطل الوطنية الرسمية الثابتة
+        val md = Pair(date.monthValue, date.dayOfMonth)
+        if (md in setOf(Pair(5, 1), Pair(5, 22), Pair(9, 26), Pair(10, 14), Pair(11, 30))) return true
+        // الأعياد الدينية الهجرية متعددة الأيام (عيد الفطر 28 رمضان - 5 شوال، عيد الأضحى 8 - 15 ذو الحجة)
+        val hijri = java.time.chrono.HijrahDate.from(date)
+        val hMonth = hijri.get(java.time.temporal.ChronoField.MONTH_OF_YEAR)
+        val hDay = hijri.get(java.time.temporal.ChronoField.DAY_OF_MONTH)
+        if ((hMonth == 9 && hDay >= 28) || (hMonth == 10 && hDay <= 5)) return true
+        if (hMonth == 12 && hDay in 8..15) return true
+        return false
+    }
+
     fun calculateDeadline(
         startDate: LocalDate,
         statutoryDays: Int,
-        publicHolidays: Set<LocalDate> = emptySet()
+        publicHolidays: Set<LocalDate> = emptySet(),
+        judicialBreakRange: ClosedRange<LocalDate>? = null
     ): LocalDate {
-        var deadline = startDate.plusDays(statutoryDays.toLong())
-        while (
-            deadline.dayOfWeek == DayOfWeek.FRIDAY ||
-            deadline.dayOfWeek == DayOfWeek.SATURDAY ||
-            publicHolidays.contains(deadline)
-        ) {
-            deadline = deadline.plusDays(1)
+        var cur = startDate
+        var remaining = statutoryDays.coerceAtLeast(1)
+        while (remaining > 0) {
+            cur = cur.plusDays(1)
+            if (!isExcludedNonWorkingDay(cur, judicialBreakRange, publicHolidays)) {
+                remaining--
+            }
         }
-        return deadline
+        while (isExcludedNonWorkingDay(cur, judicialBreakRange, publicHolidays)) {
+            cur = cur.plusDays(1)
+        }
+        return cur
     }
 }
 
