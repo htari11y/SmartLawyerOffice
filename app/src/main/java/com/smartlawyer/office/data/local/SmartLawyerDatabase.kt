@@ -59,6 +59,7 @@ data class CaseEntity(
     val opponentsInfo: String,
     val status: String,
     val agreedFees: Double = 0.0,
+    val advancePayment: Double = 0.0,
     val archiveFolderPath: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -106,7 +107,11 @@ data class FinancialTransactionEntity(
     val amount: Double,
     val description: String,
     val receiptNumber: String,
-    val transDate: Long = System.currentTimeMillis()
+    val transDate: Long = System.currentTimeMillis(),
+    val currencyCode: String = "YER",
+    val exchangeRate: Double = 1.0,
+    val amountInYer: Double = amount,
+    val voucherCategory: String = "RECEIPT"
 )
 
 @Entity(
@@ -314,6 +319,15 @@ interface FinancialDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: FinancialTransactionEntity): Long
 
+    @Update
+    suspend fun updateTransaction(transaction: FinancialTransactionEntity)
+
+    @Query("DELETE FROM financial_transactions WHERE transId = :transId")
+    suspend fun deleteTransactionById(transId: Long)
+
+    @Query("SELECT * FROM financial_transactions WHERE transId = :transId")
+    suspend fun getTransactionById(transId: Long): FinancialTransactionEntity?
+
     @Query("SELECT * FROM financial_transactions ORDER BY transDate DESC")
     fun observeAllTransactions(): Flow<List<FinancialTransactionEntity>>
 }
@@ -333,6 +347,18 @@ val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
     }
 }
 
+val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cases ADD COLUMN advancePayment REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("ALTER TABLE financial_transactions ADD COLUMN currencyCode TEXT NOT NULL DEFAULT 'YER'")
+        db.execSQL("ALTER TABLE financial_transactions ADD COLUMN exchangeRate REAL NOT NULL DEFAULT 1.0")
+        db.execSQL("ALTER TABLE financial_transactions ADD COLUMN amountInYer REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("UPDATE financial_transactions SET amountInYer = amount WHERE amountInYer = 0.0")
+        db.execSQL("ALTER TABLE financial_transactions ADD COLUMN voucherCategory TEXT NOT NULL DEFAULT 'RECEIPT'")
+        db.execSQL("UPDATE financial_transactions SET voucherCategory = transType")
+    }
+}
+
 @Database(
     entities = [
         ClientEntity::class,
@@ -344,7 +370,7 @@ val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
         ClientAuditLogEntity::class,
         HearingAuditLogEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class SmartLawyerDatabase : RoomDatabase() {
@@ -369,7 +395,7 @@ abstract class SmartLawyerDatabase : RoomDatabase() {
                     "smart_lawyer_office.db"
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                 INSTANCE = instance
                 instance

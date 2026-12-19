@@ -112,11 +112,33 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
         list.map { t ->
             val c = map[t.caseId]
+            val inYer = if (t.amountInYer > 0.0) t.amountInYer else t.amount * t.exchangeRate
             FinancialItemUi(
                 transId = t.transId, receiptNumber = t.receiptNumber,
                 clientAndCase = if (c != null) "قضية ${c.caseEntity.caseNumber} • ${c.clientName}" else "قيد مالي عام",
                 description = t.description, amount = t.amount,
-                isReceipt = t.transType == "RECEIPT", dateFormatted = fmt.format(Date(t.transDate))
+                isReceipt = t.transType != "EXPENSE", dateFormatted = fmt.format(Date(t.transDate)),
+                caseId = t.caseId, currencyCode = t.currencyCode, exchangeRate = t.exchangeRate,
+                amountInYer = inYer, voucherCategory = t.voucherCategory
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val liveCaseFeeSummaries: StateFlow<List<com.smartlawyer.office.ui.screens.CaseFeeSummaryUi>> = combine(
+        repository.observeAllCases(), repository.observeAllFinancials()
+    ) { cases, txs ->
+        cases.map { c ->
+            val cid = c.caseEntity.caseId
+            val caseTxs = txs.filter { it.caseId == cid }
+            val receiptsYer = caseTxs.filter { it.transType != "EXPENSE" }.sumOf { if (it.amountInYer > 0.0) it.amountInYer else it.amount * it.exchangeRate }
+            val expensesYer = caseTxs.filter { it.transType == "EXPENSE" }.sumOf { if (it.amountInYer > 0.0) it.amountInYer else it.amount * it.exchangeRate }
+            val totalRec = c.caseEntity.advancePayment + receiptsYer
+            com.smartlawyer.office.ui.screens.CaseFeeSummaryUi(
+                caseId = cid, caseNumber = c.caseEntity.caseNumber, year = c.caseEntity.registrationYear,
+                clientName = c.clientName, courtName = c.caseEntity.courtOrProsecution,
+                agreedFees = c.caseEntity.agreedFees, advancePayment = c.caseEntity.advancePayment,
+                totalCollected = totalRec, totalExpenses = expensesYer,
+                remainingBalance = (c.caseEntity.agreedFees - totalRec).coerceAtLeast(0.0)
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -312,11 +334,32 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun addFinancialVoucher(isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long = 0L) {
+    fun addFinancialVoucher(
+        isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long = 0L,
+        currencyCode: String = "YER", exchangeRate: Double = 1.0, voucherCategory: String = if (isReceipt) "RECEIPT" else "EXPENSE"
+    ) {
         viewModelScope.launch {
             val clientId = if (caseId > 0L) db.caseDao().getCaseById(caseId)?.clientId ?: 0L else 0L
-            repository.saveFinancialTransaction(isReceipt, amount, desc, receiptNo, caseId, clientId)
+            repository.saveFinancialTransaction(isReceipt, amount, desc, receiptNo, caseId, clientId, currencyCode, exchangeRate, voucherCategory)
             _uiState.update { it.copy(statusMessage = "تم حفظ السند المالي رقم #$receiptNo بنجاح") }
+        }
+    }
+    fun updateFinancialVoucher(transId: Long, isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long, currencyCode: String, exchangeRate: Double, voucherCategory: String) {
+        viewModelScope.launch {
+            repository.updateFinancialTransaction(transId, isReceipt, amount, desc, receiptNo, caseId, currencyCode, exchangeRate, voucherCategory)
+            _uiState.update { it.copy(statusMessage = "تم تعديل السند رقم #$receiptNo") }
+        }
+    }
+    fun deleteFinancialVoucher(transId: Long) {
+        viewModelScope.launch {
+            repository.deleteFinancialTransaction(transId)
+            _uiState.update { it.copy(statusMessage = "تم حذف السند المالي") }
+        }
+    }
+    fun updateCaseFeesAndAdvance(caseId: Long, agreedFees: Double, advancePayment: Double) {
+        viewModelScope.launch {
+            repository.updateCaseFees(caseId, agreedFees, advancePayment)
+            _uiState.update { it.copy(statusMessage = "تم تحديث أتعاب القضية") }
         }
     }
 

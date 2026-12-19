@@ -112,6 +112,7 @@ class MainActivity : FragmentActivity() {
                 val liveClients by viewModel.liveClientsList.collectAsState()
                 val liveHearings by viewModel.liveHearingsList.collectAsState()
                 val liveFinancials by viewModel.liveFinancialsList.collectAsState()
+                    val liveCaseFeeSummaries by viewModel.liveCaseFeeSummaries.collectAsState()
                 val totalAgreedFees by viewModel.totalAgreedFees.collectAsState()
                 val liveDocuments by viewModel.liveDocumentsList.collectAsState()
 
@@ -340,13 +341,32 @@ val clientOps = viewModel.clientOps
                             )
                         }
                         "FINANCIALS" -> FinancialsScreen(
-                            totalAgreed = if (totalAgreedFees > 0.0) totalAgreedFees else totalCollected,
-                            totalCollected = totalCollected,
+                            totalAgreed = totalAgreedFees,
+                            totalCollected = totalCollected + liveCaseFeeSummaries.sumOf { it.advancePayment },
                             totalExpenses = totalExpenses,
                             transactions = liveFinancials,
                             cases = liveCases,
-                            onAddTransaction = { isReceipt, amount, desc, receiptNo, caseId ->
-                                viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo, caseId)
+                            caseFeeSummaries = liveCaseFeeSummaries,
+                            onAddTransaction = { isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat -> viewModel.addFinancialVoucher(isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat) },
+                            onUpdateTransaction = { id, isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat -> viewModel.updateFinancialVoucher(id, isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat) },
+                            onDeleteTransaction = { id -> viewModel.deleteFinancialVoucher(id) },
+                            onUpdateCaseFees = { cid, ag, adv -> viewModel.updateCaseFeesAndAdvance(cid, ag, adv) },
+                            onPrintVouchers = { items, repTitle ->
+                                val headers = listOf("توقيع المستلم", "البيان", "المعادل (ر.ي)", "سعر الصرف", "المبلغ والعملة", "القضية / الحساب", "النوع", "رقم السند")
+                                val rows = items.map { t ->
+                                    val typeLbl = when (t.voucherCategory) { "EXPENSE" -> "سند صرف"; "CONFIRMATION" -> "سند مصادقة"; else -> "سند قبض" }
+                                    listOf("................", t.description, String.format(java.util.Locale.US, "%,.2f", t.amountInYer), if (t.currencyCode == "YER") "1.00" else String.format(java.util.Locale.US, "%,.2f", t.exchangeRate), "${String.format(java.util.Locale.US, "%,.2f", t.amount)} ${t.currencyCode}", t.clientAndCase, typeLbl, "#${t.receiptNumber} (${t.dateFormatted})")
+                                }
+                                printTableReport(repTitle, headers to rows, docPrinter, viewModel.getOfficialLetterhead("FINANCIALS", true))
+                            },
+                            onPrintCaseFeesReport = { singleCase ->
+                                val list = if (singleCase != null) listOf(singleCase) else liveCaseFeeSummaries
+                                val repTitle = if (singleCase != null) "كشف أتعاب القضية ${singleCase.caseNumber}/${singleCase.year} - ${singleCase.clientName}" else "تقرير أتعاب جميع القضايا"
+                                val headers = listOf("المصروفات", "المتبقي", "إجمالي المستلم", "الدفعة المقدمة", "الأتعاب المتفق عليها", "الموكل", "رقم القضية")
+                                val rows = list.map { c ->
+                                    listOf(String.format(java.util.Locale.US, "%,.2f", c.totalExpenses), String.format(java.util.Locale.US, "%,.2f", c.remainingBalance), String.format(java.util.Locale.US, "%,.2f", c.totalCollected), String.format(java.util.Locale.US, "%,.2f", c.advancePayment), String.format(java.util.Locale.US, "%,.2f", c.agreedFees), c.clientName, "${c.caseNumber}/${c.year}")
+                                }
+                                printTableReport(repTitle, headers to rows, docPrinter, viewModel.getOfficialLetterhead("FINANCIALS", true))
                             },
                             onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
                         )

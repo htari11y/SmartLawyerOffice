@@ -87,18 +87,49 @@ class SmartLawyerRepository(private val context: Context) {
 
     suspend fun saveFinancialTransaction(
         isReceipt: Boolean, amount: Double, description: String, receiptNumber: String,
-        caseId: Long = 0L, clientId: Long = 0L
+        caseId: Long = 0L, clientId: Long = 0L,
+        currencyCode: String = "YER", exchangeRate: Double = 1.0,
+        voucherCategory: String = if (isReceipt) "RECEIPT" else "EXPENSE"
     ): Long = withContext(Dispatchers.IO) {
+        val rate = if (currencyCode == "YER" || exchangeRate <= 0.0) 1.0 else exchangeRate
+        val inYer = amount * rate
         financialDao.insertTransaction(
             FinancialTransactionEntity(
-                caseId = caseId,
-                clientId = clientId,
-                transType = if (isReceipt) "RECEIPT" else "EXPENSE",
-                amount = amount,
-                description = description,
-                receiptNumber = receiptNumber
+                caseId = caseId, clientId = clientId,
+                transType = if (voucherCategory == "EXPENSE") "EXPENSE" else voucherCategory,
+                amount = amount, description = description, receiptNumber = receiptNumber,
+                currencyCode = currencyCode, exchangeRate = rate, amountInYer = inYer,
+                voucherCategory = voucherCategory
             )
         )
+    }
+
+    suspend fun updateFinancialTransaction(
+        transId: Long, isReceipt: Boolean, amount: Double, description: String,
+        receiptNumber: String, caseId: Long, currencyCode: String, exchangeRate: Double,
+        voucherCategory: String
+    ) = withContext(Dispatchers.IO) {
+        val existing = financialDao.getTransactionById(transId) ?: return@withContext
+        val clientId = if (caseId > 0L) caseDao.getCaseById(caseId)?.clientId ?: 0L else 0L
+        val rate = if (currencyCode == "YER" || exchangeRate <= 0.0) 1.0 else exchangeRate
+        financialDao.updateTransaction(
+            existing.copy(
+                caseId = caseId, clientId = clientId,
+                transType = if (voucherCategory == "EXPENSE") "EXPENSE" else voucherCategory,
+                amount = amount, description = description, receiptNumber = receiptNumber,
+                currencyCode = currencyCode, exchangeRate = rate, amountInYer = amount * rate,
+                voucherCategory = voucherCategory
+            )
+        )
+    }
+
+    suspend fun deleteFinancialTransaction(transId: Long) = withContext(Dispatchers.IO) {
+        financialDao.deleteTransactionById(transId)
+    }
+
+    suspend fun updateCaseFees(caseId: Long, agreedFees: Double, advancePayment: Double) = withContext(Dispatchers.IO) {
+        val cur = caseDao.getCaseById(caseId) ?: return@withContext
+        caseDao.updateCase(cur.copy(agreedFees = agreedFees, advancePayment = advancePayment, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun getPendingHearingsForDashboard(): List<HearingWithCaseAndClient> =
