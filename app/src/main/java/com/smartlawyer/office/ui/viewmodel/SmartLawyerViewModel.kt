@@ -503,7 +503,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             Triple("date", "تاريخ الجلسة") { _, r -> dateFmt.format(Date(r.hearing.hearingDate)) },
             Triple("status", "حالة الجلسة") { _, r -> r.hearing.decisionCategory },
             Triple("decision", "قرار المحكمة") { _, r -> r.hearing.courtDecision.orEmpty() },
-            Triple("minutes", "محضر الجلسة") { _, r -> r.hearing.minutesText.orEmpty() },
+            Triple("minutes", "محضر الجلسة") { _, r -> r.hearing.minutes.orEmpty() },
             Triple("next", "الموعد القادم") { _, r -> r.hearing.nextHearingDate?.let { dateFmt.format(Date(it)) } ?: "—" },
             Triple("time", "الوقت") { _, r -> r.hearing.hearingTime },
             Triple("lawyer", "المحامي الحاضر") { _, r -> r.hearing.attendingLawyer.orEmpty() },
