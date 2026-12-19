@@ -235,6 +235,24 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 c.drawText(dateTxt, pageWidth - margin.toFloat() - footerPaint.measureText(dateTxt), fy, footerPaint)
                 c.drawText("صفحة $pNum", margin.toFloat(), fy, footerPaint)
             }
+            fun drawScaleLogo(c: android.graphics.Canvas, cx: Float, topY: Float, idx: Int) {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(30, 58, 95); strokeWidth = 1.6f; style = Paint.Style.STROKE }
+                if (idx == 0) {
+                    c.drawLine(cx, topY, cx, topY + 22f, p)
+                    c.drawLine(cx - 14f, topY + 5f, cx + 14f, topY + 5f, p)
+                    c.drawLine(cx - 14f, topY + 5f, cx - 18f, topY + 14f, p)
+                    c.drawLine(cx - 14f, topY + 5f, cx - 10f, topY + 14f, p)
+                    c.drawArc(cx - 19f, topY + 11f, cx - 9f, topY + 17f, 0f, 180f, false, p)
+                    c.drawLine(cx + 14f, topY + 5f, cx + 10f, topY + 14f, p)
+                    c.drawLine(cx + 14f, topY + 5f, cx + 18f, topY + 14f, p)
+                    c.drawArc(cx + 9f, topY + 11f, cx + 19f, topY + 17f, 0f, 180f, false, p)
+                    c.drawLine(cx - 7f, topY + 22f, cx + 7f, topY + 22f, p)
+                } else {
+                    val ic = if (idx == 1) "🏛️" else "📜"
+                    val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f }
+                    c.drawText(ic, cx - tp.measureText(ic) / 2f, topY + 18f, tp)
+                }
+            }
             fun startNewPage() {
                 if (page != null) { canvas?.restore(); drawFooter(page!!.canvas, pageIndex); pdf.finishPage(page) }
                 val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageIndex).create()
@@ -242,10 +260,40 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 canvas = page!!.canvas
                 canvas!!.save()
                 canvas!!.translate(margin.toFloat(), margin.toFloat())
+                y = 0f
+                if (pageIndex == 1 && letterhead != null) {
+                    val colW3 = contentWidth.toFloat() / 3f
+                    val lhPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 10f; isFakeBoldText = true }
+                    val lhSmall = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f }
+                    var maxBlockH = 0f
+                    if (letterhead.rightText.isNotBlank()) {
+                        val rLay = StaticLayout.Builder.obtain(letterhead.rightText, 0, letterhead.rightText.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, 0f); rLay.draw(canvas!!); canvas!!.restore()
+                        if (rLay.height > maxBlockH) maxBlockH = rLay.height.toFloat()
+                    }
+                    val bism = letterhead.bismillah.ifBlank { "بسم الله الرحمن الرحيم" }
+                    val bW = lhPaint.measureText(bism)
+                    canvas!!.drawText(bism, (contentWidth.toFloat() - bW) / 2f, 12f, lhPaint)
+                    drawScaleLogo(canvas!!, contentWidth.toFloat() / 2f, 16f, letterhead.logoIconIndex)
+                    if (42f > maxBlockH) maxBlockH = 42f
+                    val leftLines = listOf(
+                        "الرقم: ${letterhead.autoSerial}",
+                        "الموافق: ${letterhead.hijriDate}",
+                        "التاريخ: ${letterhead.autoGregorianDate}",
+                        "المرفقات: ${letterhead.attachments}"
+                    ).joinToString("
+")
+                    val lLay = StaticLayout.Builder.obtain(leftLines, 0, leftLines.length, lhSmall, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(2f, 1.05f).build()
+                    canvas!!.save(); canvas!!.translate(0f, 0f); lLay.draw(canvas!!); canvas!!.restore()
+                    if (lLay.height > maxBlockH) maxBlockH = lLay.height.toFloat()
+                    y = maxBlockH + 8f
+                    canvas!!.drawLine(0f, y, contentWidth.toFloat(), y, grid)
+                    y += 8f
+                }
                 // العنوان
                 val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)
-                tl.draw(canvas!!)
-                y = tl.height + 8f
+                canvas!!.save(); canvas!!.translate(0f, y); tl.draw(canvas!!); canvas!!.restore()
+                y += tl.height + 8f
                 // رأس الجدول
                 drawRow(canvas!!, 0f, y, headers, colWidth, headerRowHeight, headerPaint, headerBg, grid, true)
                 y += headerRowHeight
@@ -263,7 +311,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
             }
 
             canvas?.restore()
-            if (page != null) pdf.finishPage(page)
+            if (page != null) { drawFooter(page!!.canvas, pageIndex); pdf.finishPage(page) }
 
             outputPdf.parentFile?.mkdirs()
             FileOutputStream(outputPdf).use { pdf.writeTo(it) }

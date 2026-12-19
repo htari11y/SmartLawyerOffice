@@ -331,12 +331,74 @@ private fun HearingRecordDialog(
 }
 
 @Composable
-fun SettingsScreen(currentApiKey: String, onSaveApiKey: (String) -> Unit, onCreateBackup: (String) -> Unit, onToolbarAction: (String) -> Unit) {
+fun SettingsScreen(
+    currentApiKey: String,
+    onSaveApiKey: (String) -> Unit,
+    onCreateBackup: (String) -> Unit,
+    onToolbarAction: (String) -> Unit,
+    initialLetterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead = com.smartlawyer.office.ui.viewmodel.OfficialLetterhead(),
+    onSaveLetterhead: (String, String, Int, String, String) -> Unit = { _, _, _, _, _ -> }
+) {
     var apiKeyInput by remember { mutableStateOf(currentApiKey) }
     var backupPassword by remember { mutableStateOf("") }
+    var rightText by remember { mutableStateOf(initialLetterhead.rightText) }
+    var bismillah by remember { mutableStateOf(initialLetterhead.bismillah) }
+    var logoIdx by remember { mutableIntStateOf(initialLetterhead.logoIconIndex) }
+    var hijriDate by remember { mutableStateOf(initialLetterhead.hijriDate) }
+    var attachments by remember { mutableStateOf(initialLetterhead.attachments) }
+
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("إعدادات النظام والذكاء الاصطناعي والأمان", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("إعدادات النظام والطباعة والأمان", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ترويسة الطباعة الرسمية (تظهر أعلى الصفحة الأولى):", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("1. أعلى يمين الترويسة (بيانات المكتب):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = rightText,
+                        onValueChange = { rightText = it },
+                        label = { Text("اسم المكتب والبيانات المهنية") },
+                        placeholder = { Text("مثلا: مكتب المحامي محمد يوسف الهتاري", color = Color.Gray) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("2. أعلى وسط الترويسة:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = bismillah,
+                        onValueChange = { bismillah = it },
+                        label = { Text("عبارة الافتتاح") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "⚖️ ميزان العدالة", 1 to "🏛️ شعار القضاء", 2 to "📜 شعار المحاماة").forEach { (i, lbl) ->
+                            FilterChip(selected = logoIdx == i, onClick = { logoIdx = i }, label = { Text(lbl, fontSize = 12.sp) })
+                        }
+                    }
+                    Text("3. أعلى يسار الترويسة (4 أسطر):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("• الرقم (تلقائي سنوي): ${initialLetterhead.autoSerial}", fontSize = 12.sp, color = Color(0xFF2F855A))
+                    OutlinedTextField(
+                        value = hijriDate,
+                        onValueChange = { hijriDate = it },
+                        label = { Text("الموافق (التاريخ الهجري)") },
+                        placeholder = { Text("مثلا: 29/06/1448 هـ", color = Color.Gray) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text("• التاريخ (تلقائي): ${initialLetterhead.autoGregorianDate}", fontSize = 12.sp, color = Color(0xFF2F855A))
+                    OutlinedTextField(
+                        value = attachments,
+                        onValueChange = { attachments = it },
+                        label = { Text("المرفقات") },
+                        placeholder = { Text("مثلا: حافظة مستندات / صورة الحكم", color = Color.Gray) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Button(onClick = { onSaveLetterhead(rightText, bismillah, logoIdx, hijriDate, attachments) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("حفظ إعدادات ترويسة الطباعة")
+                    }
+                }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("إعداد مفتاح الذكاء الاصطناعي (Gemini API Key):", fontWeight = FontWeight.Bold, fontSize = 14.sp)

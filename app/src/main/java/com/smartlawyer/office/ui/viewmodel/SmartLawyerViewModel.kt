@@ -28,6 +28,16 @@ data class SmartLawyerUiState(
     val statusMessage: String? = null
 )
 
+data class OfficialLetterhead(
+    val rightText: String = "",
+    val bismillah: String = "بسم الله الرحمن الرحيم",
+    val logoIconIndex: Int = 0,
+    val hijriDate: String = "",
+    val attachments: String = "",
+    val autoSerial: String = "",
+    val autoGregorianDate: String = ""
+)
+
 class SmartLawyerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = SmartLawyerDatabase.getInstance(application)
     private val repository = SmartLawyerRepository(application.applicationContext)
@@ -527,6 +537,46 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         getApplication<Application>().getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
             .edit().putString("office_header_name", clean).apply()
         _uiState.update { it.copy(statusMessage = "تم حفظ اسم المكتب: $clean") }
+    }
+
+    fun getOfficialLetterhead(category: String = "HEARINGS", incrementSerial: Boolean = false): OfficialLetterhead {
+        val prefs = getApplication<Application>().getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
+        val now = java.time.LocalDate.now()
+        val yr = now.year
+        val savedYr = prefs.getInt("lh_serial_year_$category", yr)
+        var seq = if (savedYr == yr) prefs.getInt("lh_serial_seq_$category", 0) else 0
+        if (incrementSerial) {
+            seq += 1
+            prefs.edit().putInt("lh_serial_year_$category", yr).putInt("lh_serial_seq_$category", seq).apply()
+        }
+        val nextNum = if (incrementSerial) seq else (seq + 1)
+        val serialStr = "(%02d - %d)".format(java.util.Locale.ENGLISH, nextNum, yr)
+        val gregStr = now.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy", java.util.Locale.ENGLISH))
+        val defaultHijri = runCatching {
+            val h = java.time.chrono.HijrahDate.from(now)
+            "%02d/%02d/%d هـ".format(java.util.Locale.ENGLISH, h.get(java.time.temporal.ChronoField.DAY_OF_MONTH), h.get(java.time.temporal.ChronoField.MONTH_OF_YEAR), h.get(java.time.temporal.ChronoField.YEAR))
+        }.getOrDefault("")
+        return OfficialLetterhead(
+            rightText = prefs.getString("lh_right_text", "") ?: "",
+            bismillah = prefs.getString("lh_bismillah", "بسم الله الرحمن الرحيم") ?: "بسم الله الرحمن الرحيم",
+            logoIconIndex = prefs.getInt("lh_logo_idx", 0),
+            hijriDate = prefs.getString("lh_hijri_date", defaultHijri) ?: defaultHijri,
+            attachments = prefs.getString("lh_attachments", "") ?: "",
+            autoSerial = serialStr,
+            autoGregorianDate = gregStr
+        )
+    }
+
+    fun saveOfficialLetterhead(rightText: String, bismillah: String, logoIdx: Int, hijriDate: String, attachments: String) {
+        val prefs = getApplication<Application>().getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("lh_right_text", rightText.trim())
+            .putString("lh_bismillah", bismillah.trim().ifEmpty { "بسم الله الرحمن الرحيم" })
+            .putInt("lh_logo_idx", logoIdx)
+            .putString("lh_hijri_date", hijriDate.trim())
+            .putString("lh_attachments", attachments.trim())
+            .apply()
+        _uiState.update { it.copy(statusMessage = "تم حفظ بيانات ترويسة الطباعة الرسمية") }
     }
 
     fun clearStatusMessage() {
