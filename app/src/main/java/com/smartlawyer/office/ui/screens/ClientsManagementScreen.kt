@@ -1,6 +1,8 @@
 package com.smartlawyer.office.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,9 +82,10 @@ fun ClientsManagementScreen(
                     Text("+ تسجيل موكل جديد")
                 }
             }
-            items(clients, key = { it.clientId }) { c ->
+            items(clients, key = { "client_${it.clientId}" }) { c ->
                 val cardContext = androidx.compose.ui.platform.LocalContext.current
-                Card(modifier = Modifier.fillMaxWidth().clickable { onSelectClient(c) }) {
+                @OptIn(ExperimentalFoundationApi::class) val cardMod = Modifier.fillMaxWidth().combinedClickable(onClick = { onSelectClient(c) }, onLongClick = { onSelectClient(c) })
+                Card(modifier = cardMod) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text("#${c.serialNumber} • ${c.fullName}", fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,12 +127,12 @@ fun ClientsManagementScreen(
                         }
                     }
                 }
-                items(clientCases, key = { it.caseId }) { cs ->
+                items(clientCases, key = { "case_${it.caseId}" }) { cs ->
                     Text("• قضية ${cs.caseNumber}/${cs.registrationYear} — ${cs.status}", fontSize = 13.sp)
                 }
                 if (auditLogs.isNotEmpty()) {
                     item { Text("سجل التعديلات المهمة:", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-                    items(auditLogs, key = { it.logId }) { lg ->
+                    items(auditLogs, key = { "log_${it.logId}" }) { lg ->
                         Text("- ${lg.fieldName}: ${lg.oldValue ?: "فارغ"} ← ${lg.newValue ?: "فارغ"}", fontSize = 12.sp)
                     }
                 }
