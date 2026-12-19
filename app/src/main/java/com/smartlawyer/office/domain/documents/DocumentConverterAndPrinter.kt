@@ -281,8 +281,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
                         "الموافق: ${letterhead.hijriDate}",
                         "التاريخ: ${letterhead.autoGregorianDate}",
                         "المرفقات: ${letterhead.attachments}"
-                    ).joinToString("
-")
+                    ).joinToString(System.lineSeparator())
                     val lLay = StaticLayout.Builder.obtain(leftLines, 0, leftLines.length, lhSmall, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(2f, 1.05f).build()
                     canvas!!.save(); canvas!!.translate(0f, 0f); lLay.draw(canvas!!); canvas!!.restore()
                     if (lLay.height > maxBlockH) maxBlockH = lLay.height.toFloat()
