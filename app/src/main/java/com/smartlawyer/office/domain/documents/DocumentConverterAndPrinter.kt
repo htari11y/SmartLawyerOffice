@@ -269,9 +269,21 @@ class DocumentConverterAndPrinter(private val context: Context) {
                     val lhSmall = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f }
                     var maxBlockH = 0f
                     if (letterhead.rightText.isNotBlank()) {
-                        val rLay = StaticLayout.Builder.obtain(letterhead.rightText, 0, letterhead.rightText.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).build()
-                        canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, 0f); rLay.draw(canvas!!); canvas!!.restore()
-                        if (rLay.height > maxBlockH) maxBlockH = rLay.height.toFloat()
+                        val rLines = letterhead.rightText.lines()
+                        val topTwo = rLines.take(2).joinToString(System.lineSeparator())
+                        val restLines = rLines.drop(2).joinToString(System.lineSeparator())
+                        var curRightY = 0f
+                        if (topTwo.isNotBlank()) {
+                            val topLay = StaticLayout.Builder.obtain(topTwo, 0, topTwo.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
+                            canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, curRightY); topLay.draw(canvas!!); canvas!!.restore()
+                            curRightY += topLay.height.toFloat()
+                        }
+                        if (restLines.isNotBlank()) {
+                            val restLay = StaticLayout.Builder.obtain(restLines, 0, restLines.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).build()
+                            canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, curRightY); restLay.draw(canvas!!); canvas!!.restore()
+                            curRightY += restLay.height.toFloat()
+                        }
+                        if (curRightY > maxBlockH) maxBlockH = curRightY
                     }
                     val bism = letterhead.bismillah.ifBlank { "بسم الله الرحمن الرحيم" }
                     val bW = lhPaint.measureText(bism)
@@ -281,7 +293,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
                     val leftLines = listOf(
                         "الرقم: ${letterhead.autoSerial}",
                         "الموافق: ${letterhead.hijriDate}",
-                        "التاريخ: ${letterhead.autoGregorianDate}",
+                        "التاريخ: \u200E${letterhead.autoGregorianDate}\u200E",
                         "المرفقات: ${letterhead.attachments}"
                     ).joinToString(System.lineSeparator())
                     val lLay = StaticLayout.Builder.obtain(leftLines, 0, leftLines.length, lhSmall, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(2f, 1.05f).build()
