@@ -49,7 +49,8 @@ class DocumentConverterAndPrinter(private val context: Context) {
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
         val margin = config.marginPoints.coerceAtLeast(16)
         val contentWidth = (pageWidth - margin * 2).coerceAtLeast(100)
-        val contentHeight = (pageHeight - margin * 2).coerceAtLeast(100)
+        val footerReserve = 24f
+        val contentHeight = (pageHeight - margin * 2 - footerReserve.toInt()).coerceAtLeast(100)
 
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
@@ -225,8 +226,17 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 }
             }
 
+            val printStamp = java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm", java.util.Locale("ar")).format(java.util.Date())
+            val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.DKGRAY; textSize = 9.5f }
+            fun drawFooter(c: android.graphics.Canvas, pNum: Int) {
+                val fy = pageHeight - margin.toFloat() - 4f
+                c.drawLine(margin.toFloat(), fy - 12f, pageWidth - margin.toFloat(), fy - 12f, grid)
+                val dateTxt = "تاريخ الطباعة: $printStamp"
+                c.drawText(dateTxt, pageWidth - margin.toFloat() - footerPaint.measureText(dateTxt), fy, footerPaint)
+                c.drawText("صفحة $pNum", margin.toFloat(), fy, footerPaint)
+            }
             fun startNewPage() {
-                if (page != null) { pdf.finishPage(page) }
+                if (page != null) { canvas?.restore(); drawFooter(page!!.canvas, pageIndex); pdf.finishPage(page) }
                 val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageIndex).create()
                 page = pdf.startPage(info)
                 canvas = page!!.canvas
@@ -246,7 +256,6 @@ class DocumentConverterAndPrinter(private val context: Context) {
             for ((i, row) in rows.withIndex()) {
                 val rowH = rowHeights[i]
                 if (y + rowH > contentHeight) {
-                    canvas?.restore()
                     startNewPage()
                 }
                 drawRow(canvas!!, 0f, y, row, colWidth, rowH, cellPaint, null, grid, false)
