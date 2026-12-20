@@ -376,9 +376,7 @@ val clientOps = viewModel.clientOps
                                 val fc = flt.firstOrNull()
                                 val aName = if (flt.map { it.caseId }.distinct().size == 1 && fc != null) fc.clientName else "كافة الحسابات والقضايا"
                                 val aNum = if (flt.map { it.caseId }.distinct().size == 1 && fc != null) fc.accountNumber else "عام"
-                                val stR = "اسم الحساب : $aName
-رقم الحساب : $aNum
-نوع العملة : ريال يمني (تفصيلي)"
+                                val stR = listOf("اسم الحساب : $aName", "رقم الحساب : $aNum", "نوع العملة : ريال يمني (تفصيلي)").joinToString(System.lineSeparator())
                                 val stL = "خلال الفترة من ${sStr.ifBlank { flt.firstOrNull()?.dateFormatted ?: "البداية" }} إلى ${eStr.ifBlank { flt.lastOrNull()?.dateFormatted ?: "تاريخه" }}"
                                 val fDec = if (isConf) "يعتبر الحساب مطابقاً إذا لم تتم المراجعة خلال 15 يوماً من تاريخه، وأنا الموقع أدناه صاحب الحساب ($aName) أصادق على صحة الرصيد المبين أعلاه." else "يعتبر الحساب مطابقاً إذا لم تتم المراجعة خلال 15 يوماً من تاريخه."
                                 val rSg = if (isConf) "أنا الموقع أدناه صاحب الحساب / التوقيع : .........................." else "توقيع صاحب الحساب : .........................."
