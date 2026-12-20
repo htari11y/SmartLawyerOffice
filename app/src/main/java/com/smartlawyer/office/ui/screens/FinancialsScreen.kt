@@ -70,7 +70,6 @@ fun FinancialsScreen(
     totalExpenses: Double,
     transactions: List<FinancialItemUi>,
     cases: List<CaseUiItem> = emptyList(),
-    fetchNextVoucherNo: suspend (String, Long) -> String = { _, _ -> "001" },
     caseFeeSummaries: List<CaseFeeSummaryUi> = emptyList(),
     onAddTransaction: (isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long, currencyCode: String, exchangeRate: Double, voucherCategory: String) -> Unit,
     onUpdateTransaction: (transId: Long, isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long, currencyCode: String, exchangeRate: Double, voucherCategory: String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
@@ -425,6 +424,7 @@ private fun VoucherDialog(
     initial: FinancialItemUi? = null,
     voucherCategory: String = "RECEIPT",
     cases: List<CaseUiItem> = emptyList(),
+    fetchNextVoucherNo: suspend (String, Long) -> String = { _, _ -> "001" },
     onDismiss: () -> Unit,
     onSave: (Double, String, String, Long, String, Double, String) -> Unit
 ) {
