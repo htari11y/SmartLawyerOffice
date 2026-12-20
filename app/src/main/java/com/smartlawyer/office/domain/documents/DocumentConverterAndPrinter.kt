@@ -45,9 +45,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
 
     /** Creates a paginated PDF. StaticLayout performs Android's Arabic shaping and bidi layout. */
     fun renderLegalTextToPdf(title: String, bodyText: String, config: PrintPageConfig, outputPdf: File,
-        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null,
-        stRight: String? = null, stLeft: String? = null,
-        stFooter: String? = null, rSig: String? = null, lSig: String? = null
+        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null
     ) {
         val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
@@ -106,7 +104,9 @@ class DocumentConverterAndPrinter(private val context: Context) {
         rows: List<List<String>>,
         config: PrintPageConfig,
         outputPdf: File,
-        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null
+        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null,
+        stRight: String? = null, stLeft: String? = null,
+        stFooter: String? = null, rSig: String? = null, lSig: String? = null
     ) {
         val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
