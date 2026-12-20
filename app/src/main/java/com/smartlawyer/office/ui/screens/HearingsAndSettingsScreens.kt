@@ -337,7 +337,7 @@ fun SettingsScreen(
     onCreateBackup: (String) -> Unit,
     onToolbarAction: (String) -> Unit,
     initialLetterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead = com.smartlawyer.office.ui.viewmodel.OfficialLetterhead(),
-    onSaveLetterhead: (String, String, Int, String, String) -> Unit = { _, _, _, _, _ -> }
+    onSaveLetterhead: (String, String, Int, String, String, String) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     var apiKeyInput by remember { mutableStateOf(currentApiKey) }
     var backupPassword by remember { mutableStateOf("") }
@@ -346,6 +346,7 @@ fun SettingsScreen(
     var logoIdx by remember { mutableIntStateOf(initialLetterhead.logoIconIndex) }
     var hijriDate by remember { mutableStateOf(initialLetterhead.hijriDate) }
     var attachments by remember { mutableStateOf(initialLetterhead.attachments) }
+    var addressLine by remember { mutableStateOf(initialLetterhead.addressLine) }
 
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = onToolbarAction) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -394,7 +395,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    Button(onClick = { onSaveLetterhead(rightText, bismillah, logoIdx, hijriDate, attachments) }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = addressLine, onValueChange = { addressLine = it }, label = { Text("شريط العنوان والهاتف أسفل الترويسة") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = { onSaveLetterhead(rightText, bismillah, logoIdx, hijriDate, attachments, addressLine) }, modifier = Modifier.fillMaxWidth()) {
                         Text("حفظ إعدادات ترويسة الطباعة")
                     }
                 }

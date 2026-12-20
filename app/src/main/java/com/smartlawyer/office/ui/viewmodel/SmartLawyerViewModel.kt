@@ -35,7 +35,8 @@ data class OfficialLetterhead(
     val hijriDate: String = "",
     val attachments: String = "",
     val autoSerial: String = "",
-    val autoGregorianDate: String = ""
+    val autoGregorianDate: String = "",
+    val addressLine: String = ""
 )
 
 class SmartLawyerViewModel(application: Application) : AndroidViewModel(application) {
@@ -606,11 +607,12 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             hijriDate = prefs.getString("lh_hijri_date", defaultHijri) ?: defaultHijri,
             attachments = prefs.getString("lh_attachments", "") ?: "",
             autoSerial = serialStr,
-            autoGregorianDate = gregStr
+            autoGregorianDate = gregStr,
+            addressLine = prefs.getString("lh_address_line", "") ?: ""
         )
     }
 
-    fun saveOfficialLetterhead(rightText: String, bismillah: String, logoIdx: Int, hijriDate: String, attachments: String) {
+    fun saveOfficialLetterhead(rightText: String, bismillah: String, logoIdx: Int, hijriDate: String, attachments: String, addressLine: String = "") {
         val prefs = getApplication<Application>().getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE)
         prefs.edit()
             .putString("lh_right_text", rightText.trim())
@@ -618,6 +620,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             .putInt("lh_logo_idx", logoIdx)
             .putString("lh_hijri_date", hijriDate.trim())
             .putString("lh_attachments", attachments.trim())
+            .putString("lh_address_line", addressLine.trim())
             .apply()
         _uiState.update { it.copy(statusMessage = "تم حفظ بيانات ترويسة الطباعة الرسمية") }
     }

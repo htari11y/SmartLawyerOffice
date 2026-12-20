@@ -238,7 +238,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 c.drawText("صفحة $pNum", margin.toFloat(), fy, footerPaint)
             }
             fun drawScaleLogo(c: android.graphics.Canvas, cx: Float, topY: Float, idx: Int) {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(30, 58, 95); strokeWidth = 1.6f; style = Paint.Style.STROKE }
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(184, 134, 11); strokeWidth = 2.0f; style = Paint.Style.STROKE }
                 if (idx == 0) {
                     c.drawLine(cx, topY, cx, topY + 22f, p)
                     c.drawLine(cx - 14f, topY + 5f, cx + 14f, topY + 5f, p)
@@ -265,7 +265,7 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 y = 0f
                 if (pageIndex == 1 && letterhead != null) {
                     val colW3 = contentWidth.toFloat() / 3f
-                    val lhPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 10f; isFakeBoldText = true }
+                    val lhPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12.2f; isFakeBoldText = true }
                     val lhSmall = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f }
                     var maxBlockH = 0f
                     if (letterhead.rightText.isNotBlank()) {
@@ -279,7 +279,8 @@ class DocumentConverterAndPrinter(private val context: Context) {
                             curRightY += topLay.height.toFloat()
                         }
                         if (restLines.isNotBlank()) {
-                            val restLay = StaticLayout.Builder.obtain(restLines, 0, restLines.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).build()
+                            val restPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(30, 30, 30); textSize = 10f; isFakeBoldText = true }
+                            val restLay = StaticLayout.Builder.obtain(restLines, 0, restLines.length, restPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
                             canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, curRightY); restLay.draw(canvas!!); canvas!!.restore()
                             curRightY += restLay.height.toFloat()
                         }
@@ -299,9 +300,18 @@ class DocumentConverterAndPrinter(private val context: Context) {
                     val lLay = StaticLayout.Builder.obtain(leftLines, 0, leftLines.length, lhSmall, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(2f, 1.05f).build()
                     canvas!!.save(); canvas!!.translate(0f, 0f); lLay.draw(canvas!!); canvas!!.restore()
                     if (lLay.height > maxBlockH) maxBlockH = lLay.height.toFloat()
-                    y = maxBlockH + 8f
-                    canvas!!.drawLine(0f, y, contentWidth.toFloat(), y, grid)
-                    y += 8f
+                    y = maxBlockH + 6f
+                    if (letterhead.addressLine.isNotBlank()) {
+                        val addrP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f; isFakeBoldText = true }
+                        val addrLay = StaticLayout.Builder.obtain(letterhead.addressLine, 0, letterhead.addressLine.length, addrP, contentWidth).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        canvas!!.save(); canvas!!.translate(0f, y); addrLay.draw(canvas!!); canvas!!.restore()
+                        y += addrLay.height.toFloat() + 4f
+                    }
+                    val pThick = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; strokeWidth = 2.2f }
+                    val pThin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; strokeWidth = 0.8f }
+                    canvas!!.drawLine(0f, y, contentWidth.toFloat(), y, pThick)
+                    canvas!!.drawLine(0f, y + 3f, contentWidth.toFloat(), y + 3f, pThin)
+                    y += 10f
                 }
                 // العنوان
                 val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)

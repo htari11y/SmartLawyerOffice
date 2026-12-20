@@ -433,7 +433,7 @@ val clientOps = viewModel.clientOps
 onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
 )
 "DEADLINES" -> DeadlinesCalculatorScreen(onToolbarAction = { act -> if (act == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(act) })
-                        "SETTINGS" -> SettingsScreen(initialLetterhead = viewModel.getOfficialLetterhead("HEARINGS", false), onSaveLetterhead = { r, b, idx, h, att -> viewModel.saveOfficialLetterhead(r, b, idx, h, att) }, 
+                        "SETTINGS" -> SettingsScreen(initialLetterhead = viewModel.getOfficialLetterhead("HEARINGS", false), onSaveLetterhead = { r, b, idx, h, att, addr -> viewModel.saveOfficialLetterhead(r, b, idx, h, att, addr) }, 
 currentApiKey = viewModel.cloudAiClient.getApiKey(),
 onSaveApiKey = { key ->
 viewModel.cloudAiClient.saveApiKey(key)
