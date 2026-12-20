@@ -240,21 +240,29 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 c.drawText("صفحة $pNum", margin.toFloat(), fy, footerPaint)
             }
             fun drawScaleLogo(c: android.graphics.Canvas, cx: Float, topY: Float, idx: Int) {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(184, 134, 11); strokeWidth = 2.0f; style = Paint.Style.STROKE }
+                val goldDark = android.graphics.Color.rgb(160, 112, 16)
+                val goldFill = android.graphics.Color.rgb(212, 165, 42)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = goldDark; strokeWidth = 2.4f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+                val f = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = goldFill; style = Paint.Style.FILL }
                 if (idx == 0) {
-                    c.drawLine(cx, topY, cx, topY + 22f, p)
-                    c.drawLine(cx - 14f, topY + 5f, cx + 14f, topY + 5f, p)
-                    c.drawLine(cx - 14f, topY + 5f, cx - 18f, topY + 14f, p)
-                    c.drawLine(cx - 14f, topY + 5f, cx - 10f, topY + 14f, p)
-                    c.drawArc(cx - 19f, topY + 11f, cx - 9f, topY + 17f, 0f, 180f, false, p)
-                    c.drawLine(cx + 14f, topY + 5f, cx + 10f, topY + 14f, p)
-                    c.drawLine(cx + 14f, topY + 5f, cx + 18f, topY + 14f, p)
-                    c.drawArc(cx + 9f, topY + 11f, cx + 19f, topY + 17f, 0f, 180f, false, p)
-                    c.drawLine(cx - 7f, topY + 22f, cx + 7f, topY + 22f, p)
+                    c.drawCircle(cx, topY + 2f, 3.2f, f)
+                    c.drawLine(cx, topY + 3f, cx, topY + 42f, p)
+                    c.drawLine(cx - 26f, topY + 11f, cx + 26f, topY + 11f, p)
+                    c.drawCircle(cx, topY + 11f, 3.5f, f)
+                    c.drawLine(cx - 26f, topY + 11f, cx - 34f, topY + 28f, p)
+                    c.drawLine(cx - 26f, topY + 11f, cx - 18f, topY + 28f, p)
+                    c.drawArc(cx - 35f, topY + 23f, cx - 17f, topY + 34f, 0f, 180f, true, f)
+                    c.drawArc(cx - 35f, topY + 23f, cx - 17f, topY + 34f, 0f, 180f, true, p)
+                    c.drawLine(cx + 26f, topY + 11f, cx + 18f, topY + 28f, p)
+                    c.drawLine(cx + 26f, topY + 11f, cx + 34f, topY + 28f, p)
+                    c.drawArc(cx + 17f, topY + 23f, cx + 35f, topY + 34f, 0f, 180f, true, f)
+                    c.drawArc(cx + 17f, topY + 23f, cx + 35f, topY + 34f, 0f, 180f, true, p)
+                    c.drawRoundRect(cx - 10f, topY + 40f, cx + 10f, topY + 43.5f, 1.5f, 1.5f, f)
+                    c.drawRoundRect(cx - 16f, topY + 43.5f, cx + 16f, topY + 47f, 1.5f, 1.5f, f)
                 } else {
                     val ic = if (idx == 1) "🏛️" else "📜"
-                    val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f }
-                    c.drawText(ic, cx - tp.measureText(ic) / 2f, topY + 18f, tp)
+                    val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 30f }
+                    c.drawText(ic, cx - tp.measureText(ic) / 2f, topY + 32f, tp)
                 }
             }
             fun startNewPage() {
@@ -266,53 +274,75 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 canvas!!.translate(margin.toFloat(), margin.toFloat())
                 y = 0f
                 if (pageIndex == 1 && letterhead != null) {
-                    val colW3 = contentWidth.toFloat() / 3f
-                    val lhPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12.2f; isFakeBoldText = true }
-                    val lhSmall = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f }
+                    val wTotal = contentWidth.toFloat()
+                    val padSide = 6f
+                    val rightColW = wTotal * 0.36f
+                    val lhTitle = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12f; isFakeBoldText = true }
+                    val lhSub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(25, 25, 25); textSize = 10f; isFakeBoldText = true }
+                    val lhBism = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 13f; isFakeBoldText = true }
+                    val lhSmall = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f; isFakeBoldText = true }
                     var maxBlockH = 0f
+
+                    // 1. المربع الأيمن: يراعي مساحة الهامش الأيمن بمحاذاة يمينية صريحة
                     if (letterhead.rightText.isNotBlank()) {
                         val rLines = letterhead.rightText.lines()
                         val topTwo = rLines.take(2).joinToString(System.lineSeparator())
                         val restLines = rLines.drop(2).joinToString(System.lineSeparator())
                         var curRightY = 0f
                         if (topTwo.isNotBlank()) {
-                            val topLay = StaticLayout.Builder.obtain(topTwo, 0, topTwo.length, lhPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
-                            canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, curRightY); topLay.draw(canvas!!); canvas!!.restore()
-                            curRightY += topLay.height.toFloat()
+                            val topLay = StaticLayout.Builder.obtain(topTwo, 0, topTwo.length, lhTitle, rightColW.toInt())
+                                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                                .setTextDirection(TextDirectionHeuristics.RTL)
+                                .setLineSpacing(2f, 1.05f).build()
+                            canvas!!.save(); canvas!!.translate(wTotal - rightColW - padSide, curRightY); topLay.draw(canvas!!); canvas!!.restore()
+                            curRightY += topLay.height.toFloat() + 2f
                         }
                         if (restLines.isNotBlank()) {
-                            val restPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(30, 30, 30); textSize = 10f; isFakeBoldText = true }
-                            val restLay = StaticLayout.Builder.obtain(restLines, 0, restLines.length, restPaint, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
-                            canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - colW3, curRightY); restLay.draw(canvas!!); canvas!!.restore()
+                            val restLay = StaticLayout.Builder.obtain(restLines, 0, restLines.length, lhSub, rightColW.toInt())
+                                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                                .setTextDirection(TextDirectionHeuristics.RTL)
+                                .setLineSpacing(1.5f, 1.05f).build()
+                            canvas!!.save(); canvas!!.translate(wTotal - rightColW - padSide, curRightY); restLay.draw(canvas!!); canvas!!.restore()
                             curRightY += restLay.height.toFloat()
                         }
                         if (curRightY > maxBlockH) maxBlockH = curRightY
                     }
+
+                    // 2. المربع الأوسط: محاذاة وسطية تماماً في منتصف الصفحة + الميزان الذهبي الكبير
                     val bism = letterhead.bismillah.ifBlank { "بسم الله الرحمن الرحيم" }
-                    val bW = lhPaint.measureText(bism)
-                    canvas!!.drawText(bism, (contentWidth.toFloat() - bW) / 2f, 12f, lhPaint)
-                    drawScaleLogo(canvas!!, contentWidth.toFloat() / 2f, 16f, letterhead.logoIconIndex)
-                    if (42f > maxBlockH) maxBlockH = 42f
+                    val bW = lhBism.measureText(bism)
+                    val centerX = wTotal / 2f
+                    canvas!!.drawText(bism, centerX - (bW / 2f), 13f, lhBism)
+                    drawScaleLogo(canvas!!, centerX, 19f, letterhead.logoIconIndex)
+                    if (69f > maxBlockH) maxBlockH = 69f
+
+                    // 3. المربع الأيسر: يراعي مساحة الهامش الأيسر بمحاذاة يسارية نظيفة
                     val leftLines = listOf(
                         "الرقم: ${letterhead.autoSerial}",
                         "الموافق: ${letterhead.hijriDate}",
                         "التاريخ: \u200E${letterhead.autoGregorianDate}\u200E",
                         "المرفقات: ${letterhead.attachments}"
-                    ).joinToString(System.lineSeparator())
-                    val lLay = StaticLayout.Builder.obtain(leftLines, 0, leftLines.length, lhSmall, colW3.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(2f, 1.05f).build()
-                    canvas!!.save(); canvas!!.translate(0f, 0f); lLay.draw(canvas!!); canvas!!.restore()
-                    if (lLay.height > maxBlockH) maxBlockH = lLay.height.toFloat()
+                    )
+                    var curLeftY = 2f
+                    for (line in leftLines) {
+                        canvas!!.drawText(line, padSide, curLeftY + 10f, lhSmall)
+                        curLeftY += 14.5f
+                    }
+                    if (curLeftY > maxBlockH) maxBlockH = curLeftY
+
                     y = maxBlockH + 6f
                     if (letterhead.addressLine.isNotBlank()) {
                         val addrP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.5f; isFakeBoldText = true }
-                        val addrLay = StaticLayout.Builder.obtain(letterhead.addressLine, 0, letterhead.addressLine.length, addrP, contentWidth).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        val addrLay = StaticLayout.Builder.obtain(letterhead.addressLine, 0, letterhead.addressLine.length, addrP, contentWidth)
+                            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                            .setTextDirection(TextDirectionHeuristics.RTL).build()
                         canvas!!.save(); canvas!!.translate(0f, y); addrLay.draw(canvas!!); canvas!!.restore()
                         y += addrLay.height.toFloat() + 4f
                     }
                     val pThick = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; strokeWidth = 2.2f }
                     val pThin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; strokeWidth = 0.8f }
-                    canvas!!.drawLine(0f, y, contentWidth.toFloat(), y, pThick)
-                    canvas!!.drawLine(0f, y + 3f, contentWidth.toFloat(), y + 3f, pThin)
+                    canvas!!.drawLine(0f, y, wTotal, y, pThick)
+                    canvas!!.drawLine(0f, y + 3f, wTotal, y + 3f, pThin)
                     y += 10f
                 }
                 if (pageIndex == 1 && (!stRight.isNullOrBlank() || !stLeft.isNullOrBlank())) {
