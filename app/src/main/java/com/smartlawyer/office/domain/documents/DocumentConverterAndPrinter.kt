@@ -45,7 +45,9 @@ class DocumentConverterAndPrinter(private val context: Context) {
 
     /** Creates a paginated PDF. StaticLayout performs Android's Arabic shaping and bidi layout. */
     fun renderLegalTextToPdf(title: String, bodyText: String, config: PrintPageConfig, outputPdf: File,
-        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null
+        letterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead? = null,
+        stRight: String? = null, stLeft: String? = null,
+        stFooter: String? = null, rSig: String? = null, lSig: String? = null
     ) {
         val pageWidth = config.pageWidthPoints.coerceAtLeast(300)
         val pageHeight = config.pageHeightPoints.coerceAtLeast(400)
@@ -313,6 +315,22 @@ class DocumentConverterAndPrinter(private val context: Context) {
                     canvas!!.drawLine(0f, y + 3f, contentWidth.toFloat(), y + 3f, pThin)
                     y += 10f
                 }
+                if (pageIndex == 1 && (!stRight.isNullOrBlank() || !stLeft.isNullOrBlank())) {
+                    val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 9.8f; isFakeBoldText = true }
+                    val hw = (contentWidth.toFloat() / 2f) - 4f
+                    var mh = 0f
+                    if (!stRight.isNullOrBlank()) {
+                        val rl = StaticLayout.Builder.obtain(stRight, 0, stRight.length, sp, hw.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        canvas!!.save(); canvas!!.translate(contentWidth.toFloat() - hw, y); rl.draw(canvas!!); canvas!!.restore()
+                        if (rl.height > mh) mh = rl.height.toFloat()
+                    }
+                    if (!stLeft.isNullOrBlank()) {
+                        val ll = StaticLayout.Builder.obtain(stLeft, 0, stLeft.length, sp, hw.toInt()).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        canvas!!.save(); canvas!!.translate(0f, y); ll.draw(canvas!!); canvas!!.restore()
+                        if (ll.height > mh) mh = ll.height.toFloat()
+                    }
+                    y += mh + 6f
+                }
                 // العنوان
                 val tl = layoutCell(title, titlePaint, contentWidth.toFloat(), maxLines = 2)
                 canvas!!.save(); canvas!!.translate(0f, y); tl.draw(canvas!!); canvas!!.restore()
@@ -333,8 +351,23 @@ class DocumentConverterAndPrinter(private val context: Context) {
                 y += rowH
             }
 
-            canvas?.restore()
-            if (page != null) { drawFooter(page!!.canvas, pageIndex); pdf.finishPage(page) }
+            if (page != null) {
+                if (!stFooter.isNullOrBlank() || !rSig.isNullOrBlank() || !lSig.isNullOrBlank()) {
+                    if (y + 68f > contentHeight - 22f) startNewPage()
+                    y += 10f
+                    if (!stFooter.isNullOrBlank()) {
+                        val dp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 10.2f; isFakeBoldText = true }
+                        val dl = StaticLayout.Builder.obtain(stFooter, 0, stFooter.length, dp, contentWidth).setAlignment(Layout.Alignment.ALIGN_CENTER).setTextDirection(TextDirectionHeuristics.RTL).build()
+                        canvas!!.save(); canvas!!.translate(0f, y); dl.draw(canvas!!); canvas!!.restore()
+                        y += dl.height.toFloat() + 14f
+                    }
+                    val sgp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 10.5f; isFakeBoldText = true }
+                    if (!rSig.isNullOrBlank()) canvas!!.drawText(rSig, contentWidth.toFloat() - sgp.measureText(rSig), y + 12f, sgp)
+                    if (!lSig.isNullOrBlank()) canvas!!.drawText(lSig, 0f, y + 12f, sgp)
+                }
+                canvas?.restore()
+                drawFooter(page!!.canvas, pageIndex); pdf.finishPage(page)
+            }
 
             outputPdf.parentFile?.mkdirs()
             FileOutputStream(outputPdf).use { pdf.writeTo(it) }

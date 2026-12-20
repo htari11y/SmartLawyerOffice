@@ -76,7 +76,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
 
     val liveHearingsList: StateFlow<List<UpcomingHearingUiModel>> = db.hearingDao().observeAllHearings()
         .map { rows ->
-            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
             rows.map { row ->
                 val h = row.hearing
                 UpcomingHearingUiModel(
@@ -110,7 +110,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         repository.observeAllFinancials(), repository.observeAllCases()
     ) { list, cases ->
         val map = cases.associateBy { it.caseEntity.caseId }
-        val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+        val fmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
         list.map { t ->
             val c = map[t.caseId]
             val inYer = if (t.amountInYer > 0.0) t.amountInYer else t.amount * t.exchangeRate
@@ -119,7 +119,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
                 clientAndCase = if (c != null) "قضية ${c.caseEntity.caseNumber} • ${c.clientName}" else "قيد مالي عام",
                 description = t.description, amount = t.amount,
                 isReceipt = t.transType != "EXPENSE", dateFormatted = fmt.format(Date(t.transDate)),
-                caseId = t.caseId, currencyCode = t.currencyCode, exchangeRate = t.exchangeRate,
+                caseId = t.caseId, accountNumber = if (c != null) "${c.caseEntity.caseNumber}/${c.caseEntity.registrationYear}" else "000", clientName = c?.clientName ?: "حساب مالي عام", transDateMillis = t.transDate, currencyCode = t.currencyCode, exchangeRate = t.exchangeRate,
                 amountInYer = inYer, voucherCategory = t.voucherCategory
             )
         }
@@ -301,7 +301,7 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
 
     fun observeCaseTransactions(caseId: Long): Flow<List<FinancialItemUi>> =
         repository.observeTransactionsForCase(caseId).map { list ->
-            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
+            val fmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
             list.map { t ->
                 FinancialItemUi(
                     transId = t.transId,
@@ -334,6 +334,8 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update { it.copy(statusMessage = "تم حفظ القضية $number/$yr في قاعدة البيانات بنجاح") }
         }
     }
+
+    suspend fun getNextVoucherNumber(cat: String, cid: Long): String = repository.getNextVoucherNumber(cat, cid)
 
     fun addFinancialVoucher(
         isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long = 0L,

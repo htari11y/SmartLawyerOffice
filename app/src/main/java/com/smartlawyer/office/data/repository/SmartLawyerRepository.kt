@@ -85,6 +85,17 @@ class SmartLawyerRepository(private val context: Context) {
         )
     }
 
+    suspend fun getNextVoucherNumber(cat: String, caseId: Long): String = withContext(Dispatchers.IO) {
+        val all = financialDao.observeAllTransactions().first()
+        val sc = when (cat) {
+            "EXPENSE" -> all.filter { it.voucherCategory == "EXPENSE" }
+            "CONFIRMATION" -> all.filter { it.voucherCategory == "CONFIRMATION" && (caseId <= 0L || it.caseId == caseId) }
+            else -> all.filter { it.voucherCategory == "RECEIPT" && it.caseId == caseId }
+        }
+        val mx = sc.mapNotNull { it.receiptNumber.filter(Char::isDigit).toIntOrNull() }.maxOrNull() ?: 0
+        "%03d".format(java.util.Locale.ENGLISH, mx + 1)
+    }
+
     suspend fun saveFinancialTransaction(
         isReceipt: Boolean, amount: Double, description: String, receiptNumber: String,
         caseId: Long = 0L, clientId: Long = 0L,
@@ -93,11 +104,19 @@ class SmartLawyerRepository(private val context: Context) {
     ): Long = withContext(Dispatchers.IO) {
         val rate = if (currencyCode == "YER" || exchangeRate <= 0.0) 1.0 else exchangeRate
         val inYer = amount * rate
+        val allEx = financialDao.observeAllTransactions().first()
+        val sc = when (voucherCategory) {
+            "EXPENSE" -> allEx.filter { it.voucherCategory == "EXPENSE" }
+            "CONFIRMATION" -> allEx.filter { it.voucherCategory == "CONFIRMATION" && it.caseId == caseId }
+            else -> allEx.filter { it.voucherCategory == "RECEIPT" && it.caseId == caseId }
+        }
+        val cln = receiptNumber.trim()
+        val finalNo = if (cln.isBlank() || sc.any { it.receiptNumber == cln }) "%03d".format(java.util.Locale.ENGLISH, (sc.mapNotNull { it.receiptNumber.filter(Char::isDigit).toIntOrNull() }.maxOrNull() ?: 0) + 1) else cln
         financialDao.insertTransaction(
             FinancialTransactionEntity(
                 caseId = caseId, clientId = clientId,
                 transType = if (voucherCategory == "EXPENSE") "EXPENSE" else voucherCategory,
-                amount = amount, description = description, receiptNumber = receiptNumber,
+                amount = amount, description = description, receiptNumber = finalNo,
                 currencyCode = currencyCode, exchangeRate = rate, amountInYer = inYer,
                 voucherCategory = voucherCategory
             )

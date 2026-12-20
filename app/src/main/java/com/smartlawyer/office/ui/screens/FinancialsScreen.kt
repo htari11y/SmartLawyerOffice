@@ -41,6 +41,9 @@ data class FinancialItemUi(
     val isReceipt: Boolean,
     val dateFormatted: String,
     val caseId: Long = 0L,
+    val accountNumber: String = "000",
+    val clientName: String = "حساب مالي عام",
+    val transDateMillis: Long = System.currentTimeMillis(),
     val currencyCode: String = "YER",
     val exchangeRate: Double = 1.0,
     val amountInYer: Double = amount,
@@ -67,12 +70,14 @@ fun FinancialsScreen(
     totalExpenses: Double,
     transactions: List<FinancialItemUi>,
     cases: List<CaseUiItem> = emptyList(),
+    fetchNextVoucherNo: suspend (String, Long) -> String = { _, _ -> "001" },
     caseFeeSummaries: List<CaseFeeSummaryUi> = emptyList(),
     onAddTransaction: (isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long, currencyCode: String, exchangeRate: Double, voucherCategory: String) -> Unit,
     onUpdateTransaction: (transId: Long, isReceipt: Boolean, amount: Double, desc: String, receiptNo: String, caseId: Long, currencyCode: String, exchangeRate: Double, voucherCategory: String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onDeleteTransaction: (Long) -> Unit = {},
     onUpdateCaseFees: (caseId: Long, agreedFees: Double, advancePayment: Double) -> Unit = { _, _, _ -> },
-    onPrintVouchers: (List<FinancialItemUi>, String) -> Unit = { _, _ -> },
+    fetchNextVoucherNo: suspend (String, Long) -> String = { _, _ -> "001" },
+    onPrintVouchers: (List<FinancialItemUi>, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
     onPrintCaseFeesReport: (CaseFeeSummaryUi?) -> Unit = {},
     onToolbarAction: (String) -> Unit,
     dataNotice: String? = null
@@ -125,6 +130,7 @@ fun FinancialsScreen(
             initial = editingVoucher,
             voucherCategory = editingVoucher?.voucherCategory ?: voucherCategoryMode,
             cases = cases,
+            fetchNextVoucherNo = fetchNextVoucherNo,
             onDismiss = { showVoucherDialog = false; editingVoucher = null },
             onSave = { amount, description, receiptNumber, caseId, currencyCode, exchangeRate, category ->
                 val isRec = category != "EXPENSE"
@@ -158,7 +164,7 @@ fun FinancialsScreen(
                     Text("البيان: ${item.description}", fontSize = 14.sp)
                     HorizontalDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { previewVoucher = null; onPrintVouchers(listOf(item), "$catLabel رقم #${item.receiptNumber}") }, modifier = Modifier.weight(1f)) { Text("طباعة PDF", fontSize = 12.sp) }
+                        Button(onClick = { previewVoucher = null; onPrintVouchers(listOf(item), "$catLabel رقم #${item.receiptNumber}", "", "", item.voucherCategory == "CONFIRMATION") }, modifier = Modifier.weight(1f)) { Text("طباعة PDF", fontSize = 12.sp) }
                         OutlinedButton(onClick = { shareVouchersText(listOf(item)) }, modifier = Modifier.weight(1f)) { Text("مشاركة", fontSize = 12.sp) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,22 +178,41 @@ fun FinancialsScreen(
     }
 
     if (showPrintMenuDialog) {
+        var sDate by remember { mutableStateOf("") }
+        var eDate by remember { mutableStateOf("") }
+        var fCase by remember { mutableStateOf<CaseUiItem?>(null) }
+        var expCase by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showPrintMenuDialog = false },
-            title = { Text("الطباعة المالية والتقارير الرسمية", fontWeight = FontWeight.Bold) },
+            title = { Text("طباعة كشوفات الحساب والمصادقات", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selectedIds.isNotEmpty()) {
-                        Button(onClick = { showPrintMenuDialog = false; val chosen = transactions.filter { it.transId in selectedIds }; onPrintVouchers(chosen, "سندات مالية محددة (${chosen.size})") }, modifier = Modifier.fillMaxWidth()) { Text("1. طباعة السندات المحددة (${selectedIds.size})") }
+                Column(modifier = Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الفترة الزمنية (yyyy/MM/dd):", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = sDate, onValueChange = { sDate = it }, label = { Text("من تاريخ", fontSize = 11.sp) }, placeholder = { Text("2026/01/01") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = eDate, onValueChange = { eDate = it }, label = { Text("إلى تاريخ", fontSize = 11.sp) }, placeholder = { Text("2026/12/31") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
-                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(transactions.filter { it.voucherCategory == "RECEIPT" }, "كشف سندات القبض") }, modifier = Modifier.fillMaxWidth()) { Text("طباعة كشف سندات القبض") }
-                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(transactions.filter { it.voucherCategory == "EXPENSE" }, "كشف سندات الصرف والمصروفات") }, modifier = Modifier.fillMaxWidth()) { Text("طباعة كشف سندات الصرف") }
-                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(transactions.filter { it.voucherCategory == "CONFIRMATION" }, "كشف سندات المصادقات") }, modifier = Modifier.fillMaxWidth()) { Text("طباعة سندات المصادقات") }
-                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(transactions, "الكشف المالي العام لجميع القيود") }, modifier = Modifier.fillMaxWidth()) { Text("طباعة الكشف المالي العام") }
-                    Button(onClick = { showPrintMenuDialog = false; onPrintCaseFeesReport(null) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة تقرير أتعاب جميع القضايا") }
+                    if (cases.isNotEmpty()) {
+                        Box {
+                            OutlinedButton(onClick = { expCase = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(fCase?.let { "حساب القضية: ${it.caseNumber}/${it.year} - ${it.clientName}" } ?: "تصفية بحساب قضية (أو الكل)", fontSize = 12.sp)
+                            }
+                            DropdownMenu(expanded = expCase, onDismissRequest = { expCase = false }) {
+                                DropdownMenuItem(text = { Text("كافة القضايا والقيود") }, onClick = { fCase = null; expCase = false })
+                                cases.forEach { c -> DropdownMenuItem(text = { Text("${c.caseNumber}/${c.year} - ${c.clientName}") }, onClick = { fCase = c; expCase = false }) }
+                            }
+                        }
+                    }
+                    val base = if (fCase == null) transactions else transactions.filter { it.caseId == fCase!!.caseId }
+                    if (selectedIds.isNotEmpty()) Button(onClick = { showPrintMenuDialog = false; onPrintVouchers(transactions.filter { it.transId in selectedIds }, "كشف السندات المحددة (${selectedIds.size})", sDate.trim(), eDate.trim(), false) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة السندات المحددة (${selectedIds.size})") }
+                    Button(onClick = { showPrintMenuDialog = false; onPrintVouchers(base, if (fCase != null) "كشف حساب قضية" else "كشف حساب عام لجميع القضايا والقيود", sDate.trim(), eDate.trim(), false) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة كشف حساب (جاري دائن/مدين)") }
+                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(base, "مصادقة رصيد حساب", sDate.trim(), eDate.trim(), true) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة مصادقة حساب (مع إقرار التوقيع)") }
+                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(base.filter { it.voucherCategory == "RECEIPT" }, "كشف سندات القبض", sDate.trim(), eDate.trim(), false) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة كشف سندات القبض") }
+                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintVouchers(base.filter { it.voucherCategory == "EXPENSE" }, "كشف سندات الصرف", sDate.trim(), eDate.trim(), false) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة كشف سندات الصرف") }
+                    OutlinedButton(onClick = { showPrintMenuDialog = false; onPrintCaseFeesReport(null) }, modifier = Modifier.fillMaxWidth()) { Text("طباعة تقرير أتعاب جميع القضايا") }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPrintMenuDialog = false }) { Text("إلغاء") } }
+            confirmButton = { TextButton(onClick = { showPrintMenuDialog = false }) { Text("إغلاق") } }
         )
     }
 
@@ -245,7 +270,7 @@ fun FinancialsScreen(
                     title = { Text("المحدد: ${selectedIds.size}", fontSize = 16.sp) },
                     actions = {
                         TextButton(onClick = { selectedIds = transactions.map { it.transId }.toSet() }) { Text("الكل") }
-                        IconButton(onClick = { onPrintVouchers(transactions.filter { it.transId in selectedIds }, "سندات مالية محددة (${selectedIds.size})") }) { Icon(Icons.Default.Print, contentDescription = "طباعة") }
+                        IconButton(onClick = { onPrintVouchers(transactions.filter { it.transId in selectedIds }, "كشف السندات المحددة (${selectedIds.size})", "", "", false) }) { Icon(Icons.Default.Print, contentDescription = "طباعة") }
                         IconButton(onClick = { shareVouchersText(transactions.filter { it.transId in selectedIds }) }) { Icon(Icons.Default.Share, contentDescription = "مشاركة") }
                         IconButton(onClick = { selectedIds.forEach { onDeleteTransaction(it) }; selectedIds = emptySet(); selectionMode = false }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = Color(0xFFC53030)) }
                         TextButton(onClick = { selectedIds = emptySet(); selectionMode = false }) { Text("إلغاء") }
@@ -408,6 +433,7 @@ private fun VoucherDialog(
     var amountText by remember { mutableStateOf(initial?.amount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "") }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var receiptNumber by remember { mutableStateOf(initial?.receiptNumber ?: "") }
+    LaunchedEffect(initial, voucherCategory, selectedCase) { if (initial == null) receiptNumber = fetchNextVoucherNo(voucherCategory, selectedCase?.caseId ?: 0L) }
     var currencyCode by remember { mutableStateOf(initial?.currencyCode ?: "YER") }
     var exchangeRateText by remember { mutableStateOf(if (initial != null && initial.currencyCode != "YER") initial.exchangeRate.toBigDecimal().stripTrailingZeros().toPlainString() else "") }
 

@@ -351,13 +351,42 @@ val clientOps = viewModel.clientOps
                             onUpdateTransaction = { id, isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat -> viewModel.updateFinancialVoucher(id, isReceipt, amount, desc, receiptNo, caseId, curr, rate, cat) },
                             onDeleteTransaction = { id -> viewModel.deleteFinancialVoucher(id) },
                             onUpdateCaseFees = { cid, ag, adv -> viewModel.updateCaseFeesAndAdvance(cid, ag, adv) },
-                            onPrintVouchers = { items, repTitle ->
-                                val headers = listOf("توقيع المستلم", "البيان", "المعادل (ر.ي)", "سعر الصرف", "المبلغ والعملة", "القضية / الحساب", "النوع", "رقم السند")
-                                val rows = items.map { t ->
-                                    val typeLbl = when (t.voucherCategory) { "EXPENSE" -> "سند صرف"; "CONFIRMATION" -> "سند مصادقة"; else -> "سند قبض" }
-                                    listOf("................", t.description, String.format(java.util.Locale.US, "%,.2f", t.amountInYer), if (t.currencyCode == "YER") "1.00" else String.format(java.util.Locale.US, "%,.2f", t.exchangeRate), "${String.format(java.util.Locale.US, "%,.2f", t.amount)} ${t.currencyCode}", t.clientAndCase, typeLbl, "#${t.receiptNumber} (${t.dateFormatted})")
+                            fetchNextVoucherNo = { cat, cid -> viewModel.getNextVoucherNumber(cat, cid) },
+                            onPrintVouchers = { items, repTitle, sStr, eStr, isConf ->
+                                val sdf = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US)
+                                val sMs = runCatching { if (sStr.isNotBlank()) sdf.parse(sStr)?.time else null }.getOrNull()
+                                val eMs = runCatching { if (eStr.isNotBlank()) (sdf.parse(eStr)?.time ?: 0L) + 86399999L else null }.getOrNull()
+                                val flt = items.filter { (sMs == null || it.transDateMillis >= sMs) && (eMs == null || it.transDateMillis <= eMs) }.sortedBy { it.transDateMillis }
+                                val headers = listOf("مدين", "دائن", "الرصيد", "حالته", "العملة", "التاريخ", "المستند", "رقمه", "البيان")
+                                var bal = 0.0; var sDeb = 0.0; var sCred = 0.0
+                                val rows = mutableListOf<List<String>>()
+                                flt.forEach { t ->
+                                    val isDeb = t.voucherCategory == "EXPENSE"
+                                    val deb = if (isDeb) t.amountInYer else 0.0
+                                    val cred = if (!isDeb) t.amountInYer else 0.0
+                                    sDeb += deb; sCred += cred; bal += (cred - deb)
+                                    val st = when { bal > 0.005 -> "دائن"; bal < -0.005 -> "مدين"; else -> "متوازن" }
+                                    val dType = when (t.voucherCategory) { "EXPENSE" -> "سند صرف"; "CONFIRMATION" -> "سند مصادقة"; else -> "سند قبض" }
+                                    val ex = if (t.currencyCode != "YER") " (${String.format(java.util.Locale.US, "%,.2f", t.amount)} ${t.currencyCode} × ${t.exchangeRate})" else ""
+                                    rows.add(listOf(if (deb > 0.0) String.format(java.util.Locale.US, "%,.2f", deb) else "0", if (cred > 0.0) String.format(java.util.Locale.US, "%,.2f", cred) else "0", String.format(java.util.Locale.US, "%,.2f", kotlin.math.abs(bal)), st, "ريال يمني", t.dateFormatted, dType, t.receiptNumber, "${t.description} — حساب: ${t.accountNumber} (${t.clientName})$ex"))
                                 }
-                                printTableReport(repTitle, headers to rows, docPrinter, viewModel.getOfficialLetterhead("FINANCIALS", true))
+                                val fSt = when { bal > 0.005 -> "دائن"; bal < -0.005 -> "مدين"; else -> "متوازن" }
+                                rows.add(listOf(String.format(java.util.Locale.US, "%,.2f", sDeb), String.format(java.util.Locale.US, "%,.2f", sCred), "—", "—", "الإجمالي", "—", "—", "—", "إجمالي الحركة خلال الفترة"))
+                                rows.add(listOf(if (bal < 0.0) String.format(java.util.Locale.US, "%,.2f", kotlin.math.abs(bal)) else "0", if (bal >= 0.0) String.format(java.util.Locale.US, "%,.2f", bal) else "0", String.format(java.util.Locale.US, "%,.2f", kotlin.math.abs(bal)), fSt, "الرصيد النهائي", "—", "—", "—", "الرصيد النهائي ($fSt): ${String.format(java.util.Locale.US, "%,.2f", kotlin.math.abs(bal))} ريال يمني"))
+                                val fc = flt.firstOrNull()
+                                val aName = if (flt.map { it.caseId }.distinct().size == 1 && fc != null) fc.clientName else "كافة الحسابات والقضايا"
+                                val aNum = if (flt.map { it.caseId }.distinct().size == 1 && fc != null) fc.accountNumber else "عام"
+                                val stR = "اسم الحساب : $aName
+رقم الحساب : $aNum
+نوع العملة : ريال يمني (تفصيلي)"
+                                val stL = "خلال الفترة من ${sStr.ifBlank { flt.firstOrNull()?.dateFormatted ?: "البداية" }} إلى ${eStr.ifBlank { flt.lastOrNull()?.dateFormatted ?: "تاريخه" }}"
+                                val fDec = if (isConf) "يعتبر الحساب مطابقاً إذا لم تتم المراجعة خلال 15 يوماً من تاريخه، وأنا الموقع أدناه صاحب الحساب ($aName) أصادق على صحة الرصيد المبين أعلاه." else "يعتبر الحساب مطابقاً إذا لم تتم المراجعة خلال 15 يوماً من تاريخه."
+                                val rSg = if (isConf) "أنا الموقع أدناه صاحب الحساب / التوقيع : .........................." else "توقيع صاحب الحساب : .........................."
+                                runCatching {
+                                    docPrinter.printPdfDocument(repTitle, PrintPageConfig()) { sc, out ->
+                                        docPrinter.renderTableToPdf(repTitle, headers, rows, sc, out, viewModel.getOfficialLetterhead("FINANCIALS", true), stR, stL, fDec, rSg, "توقيع المحامي / المدير : ..........................")
+                                    }
+                                }.onFailure { err -> Toast.makeText(this@MainActivity, err.message ?: "خطأ طباعة", Toast.LENGTH_LONG).show() }
                             },
                             onPrintCaseFeesReport = { singleCase ->
                                 val list = if (singleCase != null) listOf(singleCase) else liveCaseFeeSummaries
