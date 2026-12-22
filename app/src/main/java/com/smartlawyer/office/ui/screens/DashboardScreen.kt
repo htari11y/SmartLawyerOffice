@@ -477,90 +477,104 @@ fun HearingAlertCard(
         colors = CardDefaults.cardColors(containerColor = cardBackground),
         border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "جلسة #${hearing.hearingId} | قضية: ${hearing.caseNumber}${if (hearing.registrationYear > 0) "/${hearing.registrationYear}" else ""}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "المحكمة: ${hearing.courtName.ifBlank { "غير محددة" }}${if (hearing.judicialCircuit.isNotBlank()) " • اسم القاضي: ${hearing.judicialCircuit}" else ""}",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "المدعي (الموكل): ${hearing.clientName}${if (hearing.opponentsInfo.isNotBlank()) " | الخصم: ${hearing.opponentsInfo}" else ""}",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "تاريخ ووقت الجلسة: ${hearing.dateAndTime}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${hearing.courtName} • ${hearing.dateAndTime}",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onUpdateClick,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (hearing.isOverdueMinutes) {
-                            Color(0xFFC53030)
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (hearing.isOverdueMinutes) "تحديث عاجل" else "المحضر",
-                        fontSize = 12.sp,
-                        maxLines = 1
-                    )
-                }
-                if (clientPhone.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Button(
-                        onClick = {
-                            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
-                            intent.data = android.net.Uri.parse("tel:${clientPhone.trim()}")
-                            cardContext.startActivity(intent)
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Text("📞", fontSize = 14.sp)
-                    }
-                }
-                Button(
-                    onClick = onAttachClick,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text("إرفاق", fontSize = 12.sp)
-                }
+        var showMinutesSheet by remember { mutableStateOf(false) }
+        if (showMinutesSheet) {
+            val attFiles = remember(hearing.caseId, hearing.hearingId) {
+                val baseDir = java.io.File(cardContext.getExternalFilesDir(null), "SmartLawyerArchive")
+                if (baseDir.exists()) {
+                    baseDir.walkTopDown().filter { it.isFile && (it.name.contains("h_${hearing.hearingId}_") || it.parentFile?.name?.contains("${hearing.caseNumber}") == true) }.toList()
+                } else emptyList()
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            AlertDialog(
+                onDismissRequest = { showMinutesSheet = false },
+                title = { Text("محضر ومرفقات الجلسة #${hearing.hearingId}", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("قضية رقم: ${hearing.caseNumber}${if (hearing.registrationYear > 0) "/${hearing.registrationYear}" else ""} — الموكل: ${hearing.clientName}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        if (hearing.opponentsInfo.isNotBlank()) {
+                            Text("الخصم: ${hearing.opponentsInfo}", fontSize = 12.sp, color = Color.DarkGray)
+                        }
+                        HorizontalDivider()
+                        Text("نص محضر الجلسة:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            text = hearing.minutes.ifBlank { "لا يوجد نص محضر مكتوب لهذه الجلسة حتى الآن." },
+                            fontSize = 13.sp,
+                            color = if (hearing.minutes.isBlank()) Color.Gray else Color.Black
+                        )
+                        if (hearing.courtDecision.isNotBlank()) {
+                            Text("قرار المحكمة: ${hearing.courtDecision}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2F855A))
+                        }
+                        HorizontalDivider()
+                        Text("المرفقات (${hearing.attachmentCount} ملف):", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        if (attFiles.isEmpty()) {
+                            Text(if (hearing.attachmentCount > 0) "عدد المرفقات المسجلة: ${hearing.attachmentCount} (محفوظة في أرشيف القضية)." else "لا توجد مرفقات لهذه الجلسة.", fontSize = 12.sp, color = Color.Gray)
+                        } else {
+                            attFiles.forEach { f ->
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val uri = androidx.core.content.FileProvider.getUriForFile(cardContext, "${cardContext.packageName}.fileprovider", f)
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, cardContext.contentResolver.getType(uri) ?: "*/*")
+                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            cardContext.startActivity(intent)
+                                        }.onFailure {
+                                            android.widget.Toast.makeText(cardContext, "ملف: ${f.name}", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("📄 فتح: ${f.name}", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { showMinutesSheet = false; onUpdateClick() }) { Text("تعديل / تحديث المحضر") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMinutesSheet = false }) { Text("إغلاق") }
+                }
+            )
+        }
+
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "جلسة #${hearing.hearingId} | قضية: ${hearing.caseNumber}${if (hearing.registrationYear > 0) "/${hearing.registrationYear}" else ""}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "الموكل: ${hearing.clientName}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.Black
+            )
+            if (hearing.opponentsInfo.isNotBlank()) {
+                Text(
+                    text = "الخصم: ${hearing.opponentsInfo}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF4A5568)
+                )
+            }
+            Text(
+                text = "المحكمة: ${hearing.courtName.ifBlank { "غير محددة" }}${if (hearing.judicialCircuit.isNotBlank()) " • القاضي: ${hearing.judicialCircuit}" else ""}",
+                fontSize = 12.sp,
+                color = Color.DarkGray
+            )
+            Text(
+                text = "تاريخ ووقت الجلسة: ${hearing.dateAndTime}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary
+            )
             val dateFormatter = remember { java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("ar")) }
             Text("حالة الجلسة: ${hearing.status.ifBlank { "غير محددة" }}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            if (hearing.minutes.isNotBlank()) Text("محضر الجلسة: ${hearing.minutes}", fontSize = 12.sp)
+            if (hearing.minutes.isNotBlank()) Text("محضر الجلسة: ${hearing.minutes}", fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (hearing.courtDecision.isNotBlank()) Text("قرار المحكمة: ${hearing.courtDecision}", fontSize = 12.sp)
             if (hearing.postponementReason.isNotBlank()) Text("سبب التأجيل: ${hearing.postponementReason}", fontSize = 12.sp)
             hearing.nextHearingDate?.takeIf { it > 0L }?.let { nextDate ->
@@ -572,13 +586,52 @@ fun HearingAlertCard(
             if (hearing.notes.isNotBlank()) Text("الملاحظات: ${hearing.notes}", fontSize = 12.sp)
             Text("المرفقات: ${hearing.attachmentCount} ملف", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
             if (hearing.isOverdueMinutes) {
-                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "تنبيه: لم تحدث بيانات الجلسة \"${hearing.caseNumber}\" و \"${hearing.clientName}\"",
+                    text = "تنبيه: لم تحدث بيانات الجلسة "${hearing.caseNumber}" و "${hearing.clientName}"",
                     color = Color(0xFFC53030),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { showMinutesSheet = true },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (hearing.isOverdueMinutes) Color(0xFFC53030) else MaterialTheme.colorScheme.primary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (hearing.isOverdueMinutes) "تحديث عاجل" else "المحضر",
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onAttachClick,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("إرفاق", fontSize = 12.sp, maxLines = 1)
+                }
+                if (clientPhone.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
+                            intent.data = android.net.Uri.parse("tel:${clientPhone.trim()}")
+                            cardContext.startActivity(intent)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("📞", fontSize = 14.sp)
+                    }
+                }
             }
         }
     }
