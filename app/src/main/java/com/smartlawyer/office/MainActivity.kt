@@ -471,9 +471,21 @@ Toast.makeText(this, "تم حفظ مفتاح الذكاء الاصطناعي و�
 onCreateBackup = { pass ->
 lifecycleScope.launch {
 val archiveDir = File(getExternalFilesDir(null), "SmartLawyerArchive")
-val destZip = File(getExternalFilesDir(null), "Backup_${System.currentTimeMillis()}.zip")
+val destZip = File(getExternalFilesDir(null), "Backup_${System.currentTimeMillis()}.slb")
 securityManager.createEncryptedBackup(pass, archiveDir, destZip)
-Toast.makeText(this@MainActivity, "تم إنشاء النسخة المشفرة: ${destZip.name}", Toast.LENGTH_LONG).show()
+.onSuccess { f -> Toast.makeText(this@MainActivity, "تم حفظ النسخة المشفرة في Download: ${f.name}", Toast.LENGTH_LONG).show() }
+.onFailure { e -> Toast.makeText(this@MainActivity, e.message ?: "خطأ نسخ احتياطي", Toast.LENGTH_LONG).show() }
+}
+},
+onRestoreBackup = { pass, uri ->
+lifecycleScope.launch {
+val archiveDir = File(getExternalFilesDir(null), "SmartLawyerArchive")
+securityManager.restoreEncryptedBackupFromUri(pass, uri, archiveDir)
+.onSuccess {
+Toast.makeText(this@MainActivity, "تمت استعادة البيانات بنجاح! أعد تشغيل التطبيق.", Toast.LENGTH_LONG).show()
+recreate()
+}
+.onFailure { e -> Toast.makeText(this@MainActivity, e.message ?: "فشلت الاستعادة", Toast.LENGTH_LONG).show() }
 }
 },
 onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }

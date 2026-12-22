@@ -335,6 +335,7 @@ fun SettingsScreen(
     currentApiKey: String,
     onSaveApiKey: (String) -> Unit,
     onCreateBackup: (String) -> Unit,
+    onRestoreBackup: (String, Uri) -> Unit = { _, _ -> },
     onToolbarAction: (String) -> Unit,
     initialLetterhead: com.smartlawyer.office.ui.viewmodel.OfficialLetterhead = com.smartlawyer.office.ui.viewmodel.OfficialLetterhead(),
     onSaveLetterhead: (String, String, Int, String, String, String) -> Unit = { _, _, _, _, _, _ -> }
@@ -412,7 +413,18 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("النسخ الاحتياطي المشفر (AES-256):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     OutlinedTextField(value = backupPassword, onValueChange = { backupPassword = it }, label = { Text("كلمة مرور تشفير النسخة الاحتياطية") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedButton(onClick = { if (backupPassword.isNotBlank()) onCreateBackup(backupPassword) }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء نسخة احتياطية مشفرة الآن") }
+                    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null && backupPassword.isNotBlank()) onRestoreBackup(backupPassword, uri)
+                    }
+                    val localCtx = LocalContext.current
+                    OutlinedButton(onClick = { if (backupPassword.isNotBlank()) onCreateBackup(backupPassword) }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء نسخة احتياطية مشفرة في Download") }
+                    Button(
+                        onClick = {
+                            if (backupPassword.isBlank()) Toast.makeText(localCtx, "أدخل كلمة المرور أولاً", Toast.LENGTH_SHORT).show()
+                            else restoreLauncher.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("استعادة نسخة احتياطية مشفرة (.slb)") }
                 }
             }
         }
