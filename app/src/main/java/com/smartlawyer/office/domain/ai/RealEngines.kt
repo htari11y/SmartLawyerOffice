@@ -77,7 +77,7 @@ class RealCloudAiClient(private val context: Context) {
             return@withContext "خطأ إعداد: لم يتم إدخال مفتاح الذكاء الاصطناعي (Gemini API Key). يرجى فتح الإعدادات وإدخال المفتاح لتفعيل الصياغة والتحليل الحقيقي."
         }
 
-        val url = "https://" + "https://googleapis.com" + apiKey
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey
         val fullText = "$systemPrompt\n\nطلب المحامي:\n$userPrompt"
 
         val jsonBody = JSONObject().apply {

@@ -13,7 +13,7 @@ class TessDataManager(private val context: Context) {
     val tesseractRootDir: File = File(context.filesDir, "tesseract").apply { mkdirs() }
     private val tessDataDir: File = File(tesseractRootDir, "tessdata").apply { mkdirs() }
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
-    private val baseRepo = "https://" + "https://githubusercontent.com"
+    private val baseRepo = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/"
     private val modelUrls = mapOf(
         "ara.traineddata" to (baseRepo + "ara.traineddata"),
         "eng.traineddata" to (baseRepo + "eng.traineddata")
