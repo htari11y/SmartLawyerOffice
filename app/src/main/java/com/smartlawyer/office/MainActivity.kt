@@ -443,8 +443,10 @@ val clientOps = viewModel.clientOps
                         "AI_DRAFTER" -> LegalDraftingStudioScreen(
                             initialDraftText = uiState.currentDraftText,
                             citedReferences = uiState.citedReferences,
-                            onGenerateWithAi = { country, court, docType, prompt ->
-                                viewModel.generateLegalDocument(null, country, court, docType, prompt)
+                            cases = liveCases,
+                            onIndexLibrary = { viewModel.indexRealLocalLibraryFolder(localLibraryPath) },
+                            onGenerateWithAi = { cId, country, court, docType, prompt ->
+                                viewModel.generateLegalDocument(cId, country, court, docType, prompt)
                             },
                             onExportWord = { title, body ->
                                 val outFile = File(getExternalFilesDir(null), "$title.docx")
