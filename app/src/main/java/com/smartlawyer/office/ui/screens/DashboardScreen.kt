@@ -587,7 +587,7 @@ fun HearingAlertCard(
             Text("المرفقات: ${hearing.attachmentCount} ملف", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
             if (hearing.isOverdueMinutes) {
                 Text(
-                    text = "تنبيه: لم تحدث بيانات الجلسة "${hearing.caseNumber}" و "${hearing.clientName}"",
+                    text = "تنبيه: لم تحدث بيانات الجلسة \"${hearing.caseNumber}\" و \"${hearing.clientName}\"",
                     color = Color(0xFFC53030),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
