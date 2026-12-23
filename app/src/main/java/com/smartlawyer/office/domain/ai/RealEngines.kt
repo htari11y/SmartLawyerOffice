@@ -115,7 +115,7 @@ class RealCloudAiClient(private val context: Context) {
     }
 
     private fun callGemini(k: String, sys: String, usr: String): String {
-        val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$k"
+        val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$k"
         val p1 = JSONObject().put("text", "$sys\n\n$usr")
         val c1 = JSONObject().put("parts", JSONArray().put(p1))
         val b = JSONObject().put("contents", JSONArray().put(c1))
