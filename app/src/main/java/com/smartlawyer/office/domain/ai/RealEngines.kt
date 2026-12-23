@@ -62,53 +62,87 @@ class RealCloudAiClient(private val context: Context) {
     private val prefs = context.getSharedPreferences("smart_lawyer_ai_config", Context.MODE_PRIVATE)
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .build()
+        .readTimeout(90, TimeUnit.SECONDS).build()
 
-    fun saveApiKey(apiKey: String) {
-        prefs.edit().putString("gemini_api_key", apiKey.trim()).apply()
+    fun setSelectedProvider(m: AiProviderMode) =
+        prefs.edit().putString("selected_ai_provider", m.name).apply()
+
+    fun getSelectedProvider(): AiProviderMode =
+        runCatching { AiProviderMode.valueOf(prefs.getString("selected_ai_provider", "CLOUD_GEMINI")!!) }
+            .getOrDefault(AiProviderMode.CLOUD_GEMINI)
+
+    fun getProviderDisplayName(m: AiProviderMode) = when (m) {
+        AiProviderMode.CLOUD_GEMINI -> "Gemini"
+        AiProviderMode.CLOUD_OPENAI -> "ChatGPT"
+        AiProviderMode.CLOUD_DEEPSEEK -> "DeepSeek"
+        AiProviderMode.LOCAL_ON_DEVICE -> "محلي"
+        else -> m.name
     }
 
-    fun getApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
+    private fun keyName(m: AiProviderMode) = "${m.name.lowercase()}_key"
+    fun saveApiKeyFor(m: AiProviderMode, k: String) =
+        prefs.edit().putString(keyName(m), k.trim()).apply()
 
-    suspend fun generateRealLegalResponse(systemPrompt: String, userPrompt: String): String = withContext(Dispatchers.IO) {
-        val apiKey = getApiKey()
-        if (apiKey.isBlank()) {
-            return@withContext "خطأ إعداد: لم يتم إدخال مفتاح الذكاء الاصطناعي (Gemini API Key). يرجى فتح الإعدادات وإدخال المفتاح لتفعيل الصياغة والتحليل الحقيقي."
-        }
+    fun getApiKeyFor(m: AiProviderMode): String =
+        if (m == AiProviderMode.LOCAL_ON_DEVICE) "LOCAL"
+        else prefs.getString(keyName(m), "") ?: ""
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey
-        val fullText = "$systemPrompt\n\nطلب المحامي:\n$userPrompt"
+    fun saveApiKey(k: String) = saveApiKeyFor(getSelectedProvider(), k)
+    fun getApiKey(): String = getApiKeyFor(getSelectedProvider())
 
-        val jsonBody = JSONObject().apply {
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(
-                    JSONObject().put("text", fullText)
-                ))
-            ))
-        }
-
-        val request = Request.Builder()
-            .url(url)
-            .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
+    suspend fun generateRealLegalResponse(
+        sys: String, usr: String, m: AiProviderMode = getSelectedProvider()
+    ): String = withContext(Dispatchers.IO) {
+        if (m == AiProviderMode.LOCAL_ON_DEVICE)
+            return@withContext "$sys\n\n[الوضع المحلي]: $usr"
+        val k = getApiKeyFor(m)
+        if (k.isBlank())
+            return@withContext "أدخل مفتاح ${getProviderDisplayName(m)} في الإعدادات."
         try {
-            client.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string() ?: ""
-                if (!response.isSuccessful) {
-                    return@withContext "فشل الاتصال بخادم الذكاء الاصطناعي (${response.code}): $bodyStr"
-                }
-                val root = JSONObject(bodyStr)
-                return@withContext root.getJSONArray("candidates")
-                    .getJSONObject(0)
-                    .getJSONObject("content")
-                    .getJSONArray("parts")
-                    .getJSONObject(0)
-                    .getString("text")
+            when (m) {
+                AiProviderMode.CLOUD_GEMINI -> callGemini(k, sys, usr)
+                AiProviderMode.CLOUD_OPENAI -> callOpenAi(
+                    "https://api.openai.com/v1/chat/completions",
+                    k, "gpt-4o-mini", sys, usr
+                )
+                AiProviderMode.CLOUD_DEEPSEEK -> callOpenAi(
+                    "https://api.deepseek.com/chat/completions",
+                    k, "deepseek-chat", sys, usr
+                )
+                else -> "غير مدعوم"
             }
-        } catch (e: Exception) {
-            return@withContext "تعذر الاتصال بالشبكة: ${e.message}"
+        } catch (e: Exception) { "خطأ شبكة: ${e.message}" }
+    }
+
+    private fun callGemini(k: String, sys: String, usr: String): String {
+        val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$k"
+        val p1 = JSONObject().put("text", "$sys\n\n$usr")
+        val c1 = JSONObject().put("parts", JSONArray().put(p1))
+        val b = JSONObject().put("contents", JSONArray().put(c1))
+        val req = Request.Builder().url(u)
+            .post(b.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(req).execute().use { res ->
+            val s = res.body?.string() ?: ""
+            if (!res.isSuccessful) return "خطأ Gemini (${res.code}): $s"
+            return JSONObject(s).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+                .getJSONObject(0).getString("text")
+        }
+    }
+
+    private fun callOpenAi(u: String, k: String, mod: String, sys: String, usr: String): String {
+        val msgs = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", sys))
+            .put(JSONObject().put("role", "user").put("content", usr))
+        val b = JSONObject().put("model", mod).put("messages", msgs)
+        val req = Request.Builder().url(u)
+            .addHeader("Authorization", "Bearer $k")
+            .post(b.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(req).execute().use { res ->
+            val s = res.body?.string() ?: ""
+            if (!res.isSuccessful) return "خطأ (${res.code}): $s"
+            return JSONObject(s).getJSONArray("choices").getJSONObject(0)
+                .getJSONObject("message").getString("content")
         }
     }
 }

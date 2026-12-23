@@ -2,7 +2,7 @@ package com.smartlawyer.office.domain.ai
 
 import com.smartlawyer.office.data.local.CaseDao
 
-enum class AiProviderMode { LOCAL_ON_DEVICE, CLOUD_GEMINI, CLOUD_OPENAI, CLOUD_CLAUDE }
+enum class AiProviderMode { LOCAL_ON_DEVICE, CLOUD_GEMINI, CLOUD_OPENAI, CLOUD_DEEPSEEK, CLOUD_CLAUDE }
 
 class HybridLegalAssistant(
     private val ragEngine: LocalLegalRagEngine,
@@ -40,7 +40,7 @@ class HybridLegalAssistant(
         """.trimIndent()
 
         val aiReply = if (cloudClient != null && cloudClient.getApiKey().isNotBlank()) {
-            cloudClient.generateRealLegalResponse(systemInstruction, userPrompt)
+            cloudClient.generateRealLegalResponse(systemInstruction, userPrompt, cloudClient.getSelectedProvider())
         } else {
             "تنبيه: لم يتم ضبط مفتاح Gemini API في شاشة الإعدادات بعد.\n\n[المراجع المطابقة في مكتبتك المحلية]:\n$formattedSources"
         }

@@ -403,10 +403,52 @@ fun SettingsScreen(
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                val aiCtx = LocalContext.current
+                val aiClient = remember { com.smartlawyer.office.domain.ai.RealCloudAiClient(aiCtx) }
+                var sel by remember { mutableStateOf(aiClient.getSelectedProvider()) }
+                var keyIn by remember { mutableStateOf(aiClient.getApiKeyFor(sel)) }
+                val list = listOf(
+                    com.smartlawyer.office.domain.ai.AiProviderMode.CLOUD_GEMINI to "Gemini",
+                    com.smartlawyer.office.domain.ai.AiProviderMode.CLOUD_OPENAI to "ChatGPT",
+                    com.smartlawyer.office.domain.ai.AiProviderMode.CLOUD_DEEPSEEK to "DeepSeek",
+                    com.smartlawyer.office.domain.ai.AiProviderMode.LOCAL_ON_DEVICE to "محلي"
+                )
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("إعداد مفتاح الذكاء الاصطناعي (Gemini API Key):", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    OutlinedTextField(value = apiKeyInput, onValueChange = { apiKeyInput = it }, label = { Text("ألصق مفتاح API هنا (AIzaSy...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    Button(onClick = { onSaveApiKey(apiKeyInput) }, modifier = Modifier.fillMaxWidth()) { Text("حفظ وتفعيل الذكاء الاصطناعي") }
+                    Text("مزود المساعد الذكي:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        list.forEach { (m, lbl) ->
+                            FilterChip(
+                                selected = sel == m,
+                                onClick = {
+                                    sel = m
+                                    aiClient.setSelectedProvider(m)
+                                    keyIn = aiClient.getApiKeyFor(m)
+                                },
+                                label = { Text(lbl, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    if (sel != com.smartlawyer.office.domain.ai.AiProviderMode.LOCAL_ON_DEVICE) {
+                        OutlinedTextField(
+                            value = keyIn,
+                            onValueChange = { keyIn = it },
+                            label = { Text("مفتاح API للمزود المختار") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            aiClient.setSelectedProvider(sel)
+                            if (sel != com.smartlawyer.office.domain.ai.AiProviderMode.LOCAL_ON_DEVICE) {
+                                aiClient.saveApiKeyFor(sel, keyIn)
+                                onSaveApiKey(keyIn)
+                            } else {
+                                Toast.makeText(aiCtx, "تم تفعيل الوضع المحلي", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("حفظ وتفعيل (${aiClient.getProviderDisplayName(sel)})") }
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
