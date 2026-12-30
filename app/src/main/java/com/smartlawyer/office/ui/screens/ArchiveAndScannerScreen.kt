@@ -280,10 +280,10 @@ fun ArchiveAndScannerScreen(
                     Button(
                         enabled = extractedText.isNotBlank(),
                         onClick = {
-                            val pdfFile = java.io.File(ctx.cacheDir, "تفريغ_مستند_${System.currentTimeMillis()}.pdf")
                             val cfg = com.smartlawyer.office.domain.documents.PrintPageConfig()
-                            printer.renderLegalTextToPdf("مستخرج نصي - مكتب المحامي", extractedText, cfg, pdfFile)
-                            printer.printPdfDocument("طباعة نص مفرّغ", pdfFile, cfg)
+                            printer.printPdfDocument("طباعة نص مفرّغ", cfg) { activeCfg, outFile ->
+                                printer.renderLegalTextToPdf("مستخرج نصي - مكتب المحامي", extractedText, activeCfg, outFile)
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {
