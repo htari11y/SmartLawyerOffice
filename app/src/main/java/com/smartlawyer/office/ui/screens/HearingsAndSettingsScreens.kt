@@ -55,6 +55,8 @@ fun HearingsAndDeadlinesScreen(
     var selMode by remember { mutableStateOf(false) }
     var editItem by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
     var filterTab by remember { mutableStateOf("الكل") }
+    var searchQuery by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(true) }
     var attTarget by remember { mutableStateOf<UpcomingHearingUiModel?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val t = attTarget
@@ -87,6 +89,7 @@ fun HearingsAndDeadlinesScreen(
                     if (id != null) { onDeleteHearing(id); selIds = emptySet(); selMode = false }
                     else Toast.makeText(ctx, "حدد جلسة بالضغط المطوّل أولاً لحذفها", Toast.LENGTH_SHORT).show()
                 }
+                "SEARCH" -> { showSearch = !showSearch }
                 "PRINT" -> onPrintSelected(selIds.toList())
                 else -> onToolbarAction(act)
             }
@@ -95,6 +98,7 @@ fun HearingsAndDeadlinesScreen(
         LazyColumn(modifier = Modifier.fillMaxSize().padding(pad).imePadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("إدارة الجلسات والمواعيد القضائية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
             item { Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("+ تسجيل جلسة جديدة") } }
+            if (showSearch) { item { OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("بحث برقم القضية أو الموكل أو الخصم أو المحكمة أو القرار") }, singleLine = true, modifier = Modifier.fillMaxWidth(), trailingIcon = { if (searchQuery.isNotEmpty()) TextButton(onClick = { searchQuery = "" }) { Text("مسح") } }) } }
             item {
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("الكل", "اليوم", "القادمة", "المؤجلة", "السجل السابق").forEach { f ->
@@ -104,7 +108,10 @@ fun HearingsAndDeadlinesScreen(
             }
             val today = LocalDate.now()
             val src = if (filterTab == "الكل" || caseNumberFilter.isNullOrBlank()) hearings else hearings.filter { it.caseNumber == caseNumberFilter }
+            val q = searchQuery.trim()
             val visible = src.filter { h ->
+                val matchQ = q.isEmpty() || h.caseNumber.contains(q, true) || h.clientName.contains(q, true) || h.courtName.contains(q, true) || h.status.contains(q, true) || h.courtDecision.contains(q, true)
+                if (!matchQ) return@filter false
                 val d = if (h.hearingDateMillis > 0L) Instant.ofEpochMilli(h.hearingDateMillis).atZone(ZoneId.systemDefault()).toLocalDate() else LocalDate.MIN
                 when (filterTab) {
                     "اليوم" -> d == today

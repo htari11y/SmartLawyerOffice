@@ -461,7 +461,9 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null
         )
-        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
+        val byId = allRows.associateBy { it.hearing.hearingId }
+        val lastDecisionByCase = allRows.filter { !it.hearing.courtDecision.isNullOrBlank() }.sortedWith(compareBy({ it.hearing.hearingDate }, { it.hearing.hearingId })).associate { it.hearing.caseId to it.hearing.courtDecision!!.trim() }
+        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: it.hearing.hearingDate }
         val rows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
@@ -558,9 +560,9 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             Triple("judge", "اسم القاضي") { _, r -> r.hearing.judicialCircuit.orEmpty() },
             Triple("date", "تاريخ الجلسة") { _, r -> dateFmt.format(Date(r.hearing.hearingDate)) },
             Triple("status", "حالة الجلسة") { _, r -> r.hearing.decisionCategory },
-            Triple("decision", "قرار المحكمة") { _, r -> r.hearing.courtDecision.orEmpty() },
+            Triple("decision", "قرار المحكمة") { _, r -> r.hearing.courtDecision?.trim()?.takeIf { it.isNotEmpty() } ?: r.hearing.previousHearingId?.let { byId[it]?.hearing?.courtDecision?.trim() }?.takeIf { it.isNotEmpty() } ?: lastDecisionByCase[r.hearing.caseId] ?: r.hearing.notes?.trim().orEmpty() },
             Triple("minutes", "محضر الجلسة") { _, r -> r.hearing.minutes.orEmpty() },
-            Triple("next", "الموعد القادم") { _, r -> r.hearing.nextHearingDate?.let { dateFmt.format(Date(it)) } ?: "—" },
+            Triple("next", "الموعد القادم") { _, r -> (r.hearing.nextHearingDate ?: if (r.hearing.decisionCategory in listOf("قادمة", "مجدولة")) r.hearing.hearingDate else null)?.let { dateFmt.format(Date(it)) } ?: "—" },
             Triple("time", "الوقت") { _, r -> r.hearing.hearingTime },
             Triple("lawyer", "المحامي الحاضر") { _, r -> r.hearing.attendingLawyer.orEmpty() },
             Triple("notes", "الملاحظات") { _, r -> r.hearing.notes.orEmpty() }
