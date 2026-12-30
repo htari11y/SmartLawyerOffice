@@ -183,24 +183,19 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
         refreshDashboardData()
     }
 
+    private val yemenIndexer = YemenLawsIndexer(application.applicationContext, db.libraryDao())
+
     fun indexRealLocalLibraryFolder(folderPath: String, country: String = "الجمهورية اليمنية") {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoading = true, statusMessage = "جاري فهرسة الملفات الحقيقية في المجلد...") }
-            val dir = File(folderPath)
-            if (!dir.exists()) dir.mkdirs()
-            val files = dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in listOf("pdf", "docx", "txt") } ?: emptyList()
-            var indexedPagesCount = 0
-            for (file in files) {
-                val pages = docReader.extractPagesFromFile(file)
-                if (pages.isNotEmpty()) {
-                    ragEngine.indexTextDocument(file.nameWithoutExtension, file.absolutePath, country, pages)
-                    indexedPagesCount += pages.size
-                }
+            _uiState.update { it.copy(isLoading = true, statusMessage = "جاري فهرسة القوانين واللوائح والمجلدات الفرعية...") }
+            val targetDir = if (folderPath.isBlank()) yemenIndexer.defaultYemenLawsDir() else File(folderPath)
+            val summary = yemenIndexer.indexFolderRecursive(targetDir) { progress ->
+                _uiState.update { it.copy(statusMessage = progress) }
             }
             _uiState.update {
                 it.copy(
                     isLoading = false,
-                    statusMessage = "تمت فهرسة ${files.size} ملف حقيقي ($indexedPagesCount صفحة) في المكتبة المحلية"
+                    statusMessage = "تمت فهرسة ${summary.filesCount} قانون/لائحة (${summary.articlesCount} مادة/فقرة) في المساعد الذكي"
                 )
             }
         }
@@ -463,11 +458,33 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         )
         val byId = allRows.associateBy { it.hearing.hearingId }
         val lastDecisionByCase = allRows.filter { !it.hearing.courtDecision.isNullOrBlank() }.sortedWith(compareBy({ it.hearing.hearingDate }, { it.hearing.hearingId })).associate { it.hearing.caseId to it.hearing.courtDecision!!.trim() }
-        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: it.hearing.hearingDate }
-        val rows = when {
+        val effectiveNextMillis: (com.smartlawyer.office.data.local.HearingWithCaseAndClient) -> Long? = { r ->
+            r.hearing.nextHearingDate
+                ?: if (r.hearing.decisionCategory in listOf("قادمة", "مجدولة")) r.hearing.hearingDate else null
+        }
+        val startOfTodayMillis = java.time.LocalDate.now()
+            .atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+        val sortedRows = allRows.sortedWith(
+            compareBy<com.smartlawyer.office.data.local.HearingWithCaseAndClient> { effectiveNextMillis(it) ?: Long.MAX_VALUE }
+                .thenBy { it.hearing.hearingDate }
+        )
+        val baseRows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
             else -> sortedRows
+        }
+        val rows = if (upcomingOnly) {
+            baseRows.filter { r ->
+                val nextMs = effectiveNextMillis(r)
+                r.hearing.decisionCategory in listOf("قادمة", "مجدولة") &&
+                    nextMs != null &&
+                    nextMs >= startOfTodayMillis
+            }
+        } else {
+            baseRows
         }
         if (rows.isEmpty()) return@withContext "لا توجد جلسات مسجلة للطباعة."
         val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale("ar"))
@@ -536,7 +553,8 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
     suspend fun buildHearingsPrintTable(
         caseId: Long? = null,
         hearingIds: List<Long> = emptyList(),
-        selectedColumns: Collection<String>? = null
+        selectedColumns: Collection<String>? = null,
+        upcomingOnly: Boolean = false
     ): Pair<List<String>, List<List<String>>> = withContext(Dispatchers.IO) {
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null

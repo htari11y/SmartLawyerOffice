@@ -42,7 +42,11 @@ class HybridLegalAssistant(
         val aiReply = if (cloudClient != null && cloudClient.getApiKey().isNotBlank()) {
             cloudClient.generateRealLegalResponse(systemInstruction, userPrompt, cloudClient.getSelectedProvider())
         } else {
-            "تنبيه: لم يتم ضبط مفتاح Gemini API في شاشة الإعدادات بعد.\n\n[المراجع المطابقة في مكتبتك المحلية]:\n$formattedSources"
+            "=== الاستشارة والأسانيد القانونية من القوانين واللوائح اليمنية (وضع العمل المحلي بدون إنترنت) ===\n\n" +
+                "1) موضوع الطلب: $userPrompt\n" +
+                "2) المحكمة / الجهة: $jurisdiction ($country)\n\n" +
+                "3) المواد والنصوص القانونية المسترجعة من مكتبتك التشريعية:\n$formattedSources\n\n" +
+                "ملاحظة: لتوليد صياغة تحريرية موسّعة بالذكاء الاصطناعي السحابي مستندة إلى هذه المواد أعلاه، يمكنك إضافة مفتاح API في الإعدادات عند توفر الإنترنت."
         }
 
         return Pair(aiReply, sources)

@@ -44,10 +44,13 @@ class LocalLegalRagEngine(private val libraryDao: LibraryDao) {
         }
     }
 
-    suspend fun retrieveRelevantSources(query: String, country: String, topK: Int = 4): List<RetrievedLegalSource> = withContext(Dispatchers.IO) {
-        val keywords = query.split(Regex("\\s+")).filter { it.length > 2 }
-        libraryDao.getChunksByCountry(country).map { chunk ->
-            val hits = keywords.count { chunk.content.contains(it, ignoreCase = true) }
+    suspend fun retrieveRelevantSources(query: String, country: String, topK: Int = 8): List<RetrievedLegalSource> = withContext(Dispatchers.IO) {
+        val norm = { s: String -> s.replace(Regex("[\u064B-\u065F\u0640]"), "").replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي') }
+        val keywords = norm(query).split(Regex("[^\p{L}\p{N}]+")).filter { it.length > 2 }.map { it.removePrefix("ال").removePrefix("وال").removePrefix("بال").removePrefix("لل") }.filter { it.length > 1 }
+        val chunks = libraryDao.getChunksByCountry(country).ifEmpty { libraryDao.getChunksByCountry("الجمهورية اليمنية") }
+        chunks.map { chunk ->
+            val bodyNorm = norm(chunk.content + " " + chunk.sourceName + " " + (chunk.articleNumber ?: ""))
+            val hits = keywords.count { bodyNorm.contains(it, ignoreCase = true) }
             RetrievedLegalSource(chunk.sourceName, chunk.articleNumber, chunk.status, chunk.pageNumber, chunk.content, hits.toFloat())
         }.filter { it.similarityScore > 0f }.sortedByDescending { it.similarityScore }.take(topK)
     }

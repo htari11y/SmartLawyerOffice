@@ -305,9 +305,9 @@ val clientOps = viewModel.clientOps
                                 },
                                 onOutcomeSaved = { viewModel.refreshDashboardData() },
                                 onDeleteHearing = { id -> viewModel.deleteHearing(id) },
-                                onPrintSelected = { ids ->
+                                onPrintSelected = { ids, upcomingOnly ->
                                     if (ids.isEmpty()) Toast.makeText(this@MainActivity, "حدد جلسة واحدة على الأقل", Toast.LENGTH_SHORT).show()
-                                    else pendingPrint = PendingPrintRequest.Hearings(ids)
+                                    else pendingPrint = PendingPrintRequest.Hearings(ids, upcomingOnly)
                                 },
                                 onToolbarAction = { action ->
                                     when (action) {
@@ -527,7 +527,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
                         pendingPrint = null
                         lifecycleScope.launch {
                             runCatching {
-                                viewModel.buildHearingsPrintTable(hearingIds = rowIds.toList(), selectedColumns = cols)
+                                viewModel.buildHearingsPrintTable(hearingIds = rowIds.toList(), selectedColumns = cols, upcomingOnly = req.upcomingOnly)
                             }.onSuccess { table ->
                                 printTableReport("سجل الجلسات المحددة", table, docPrinter, viewModel.getOfficialLetterhead("HEARINGS", true))
                             }.onFailure { e ->
@@ -561,7 +561,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
 
     private sealed class PendingPrintRequest {
         data class Cases(val ids: List<Long>) : PendingPrintRequest()
-        data class Hearings(val ids: List<Long>) : PendingPrintRequest()
+        data class Hearings(val ids: List<Long>, val upcomingOnly: Boolean = false) : PendingPrintRequest()
     }
 
     private fun printTableReport(

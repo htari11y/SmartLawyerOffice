@@ -339,6 +339,12 @@ interface LibraryDao {
 
     @Query("SELECT * FROM library_chunks WHERE country = :country")
     suspend fun getChunksByCountry(country: String): List<DocumentChunkEntity>
+
+    @Query("DELETE FROM library_chunks WHERE filePath = :filePath")
+    suspend fun deleteChunksByFilePath(filePath: String)
+
+    @Query("SELECT COUNT(*) FROM library_chunks WHERE country = :country")
+    suspend fun countChunksByCountry(country: String): Int
 }
 
 val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
