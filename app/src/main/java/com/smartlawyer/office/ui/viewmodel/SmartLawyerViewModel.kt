@@ -541,7 +541,9 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         val allRows = db.hearingDao().getAllHearingsForPrint(
             if (hearingIds.isEmpty()) caseId else null
         )
-        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: Long.MAX_VALUE }
+        val byId = allRows.associateBy { it.hearing.hearingId }
+        val lastDecisionByCase = allRows.filter { !it.hearing.courtDecision.isNullOrBlank() }.sortedWith(compareBy({ it.hearing.hearingDate }, { it.hearing.hearingId })).associate { it.hearing.caseId to it.hearing.courtDecision!!.trim() }
+        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: it.hearing.hearingDate }
         val rows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
