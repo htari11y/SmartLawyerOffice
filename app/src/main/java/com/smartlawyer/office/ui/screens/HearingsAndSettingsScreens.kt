@@ -92,7 +92,7 @@ fun HearingsAndDeadlinesScreen(
                 "SEARCH" -> { showSearch = !showSearch }
                 "PRINT" -> {
                     val isUpcomingTab = filterTab == "القادمة"
-                    val idsToPrint = if (selIds.isNotEmpty()) selIds.toList() else if (isUpcomingTab) hearings.filter { it.status in listOf("قادمة", "مجدولة") }.map { it.hearingId } else emptyList()
+                    val idsToPrint = if (selIds.isNotEmpty()) selIds.toList() else if (isUpcomingTab) hearings.map { it.hearingId } else emptyList()
                     onPrintSelected(idsToPrint, isUpcomingTab)
                 }
                 else -> onToolbarAction(act)

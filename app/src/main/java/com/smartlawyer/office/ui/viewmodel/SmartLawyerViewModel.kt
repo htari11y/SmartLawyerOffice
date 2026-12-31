@@ -562,11 +562,31 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
         )
         val byId = allRows.associateBy { it.hearing.hearingId }
         val lastDecisionByCase = allRows.filter { !it.hearing.courtDecision.isNullOrBlank() }.sortedWith(compareBy({ it.hearing.hearingDate }, { it.hearing.hearingId })).associate { it.hearing.caseId to it.hearing.courtDecision!!.trim() }
-        val sortedRows = allRows.sortedBy { it.hearing.nextHearingDate ?: it.hearing.hearingDate }
-        val rows = when {
+        val startOfTodayMs = java.time.LocalDate.now()
+            .atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        val effNextMs: (com.smartlawyer.office.data.local.HearingWithCaseAndClient) -> Long? = { r ->
+            r.hearing.nextHearingDate
+                ?: if (r.hearing.decisionCategory in listOf("قادمة", "مجدولة") && r.hearing.previousHearingId == null) r.hearing.hearingDate else null
+        }
+        val sortedRows = allRows.sortedWith(
+            compareBy<com.smartlawyer.office.data.local.HearingWithCaseAndClient> { effNextMs(it) ?: Long.MAX_VALUE }
+                .thenBy { it.hearing.hearingDate }
+        )
+        val baseRows = when {
             hearingIds.isNotEmpty() -> sortedRows.filter { it.hearing.hearingId in hearingIds }
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
             else -> sortedRows
+        }
+        val rows = if (upcomingOnly) {
+            baseRows.filter { r ->
+                val nMs = effNextMs(r)
+                val isChildPlaceholder = r.hearing.decisionCategory in listOf("قادمة", "مجدولة") && r.hearing.previousHearingId != null
+                !isChildPlaceholder && nMs != null && nMs >= startOfTodayMs
+            }
+        } else {
+            baseRows
         }
         if (rows.isEmpty()) return@withContext (emptyList<String>() to emptyList<List<String>>())
 
