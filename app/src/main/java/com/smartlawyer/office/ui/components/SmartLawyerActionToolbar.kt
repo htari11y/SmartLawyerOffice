@@ -179,3 +179,35 @@ fun SmartLawyerActionToolbar(
         }
     }
 }
+
+
+@Composable
+fun FloatingSelectionPill(
+    selectedCount: Int,
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onClearSelection: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (selectedCount <= 0) return
+    Surface(
+        modifier = modifier.padding(top = 8.dp),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = Color(0xFF102A43),
+        contentColor = Color.White,
+        shadowElevation = 10.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("✓ $selectedCount", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFFBD38D))
+            Text("تحديد الكل", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onSelectAll() }.padding(horizontal = 4.dp, vertical = 2.dp))
+            Text("|", color = Color.White.copy(alpha = 0.35f), fontSize = 12.sp)
+            Text("عكس التحديد", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onInvertSelection() }.padding(horizontal = 4.dp, vertical = 2.dp))
+            Text("|", color = Color.White.copy(alpha = 0.35f), fontSize = 12.sp)
+            Text("إلغاء التحديد", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFEB2B2), modifier = Modifier.clickable { onClearSelection() }.padding(horizontal = 4.dp, vertical = 2.dp))
+        }
+    }
+}

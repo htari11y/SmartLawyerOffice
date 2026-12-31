@@ -66,8 +66,9 @@ fun ClientsManagementScreen(
             else -> onToolbarAction(act)
         }
     }) }) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(12.dp),
+            modifier = Modifier.fillMaxSize().imePadding().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
@@ -138,6 +139,14 @@ fun ClientsManagementScreen(
                     }
                 }
             }
+        }
+        com.smartlawyer.office.ui.components.FloatingSelectionPill(
+            selectedCount = selClientIds.size,
+            onSelectAll = { selClientIds = clients.map { it.clientId }.toSet() },
+            onInvertSelection = { selClientIds = clients.map { it.clientId }.toSet() - selClientIds; if (selClientIds.isEmpty()) selMode = false },
+            onClearSelection = { selClientIds = emptySet(); selMode = false },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

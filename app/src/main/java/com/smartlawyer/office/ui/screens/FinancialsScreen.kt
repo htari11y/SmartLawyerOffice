@@ -264,39 +264,25 @@ fun FinancialsScreen(
 
     Scaffold(
         topBar = {
-            if (selectionMode) {
-                TopAppBar(
-                    title = { Text("المحدد: ${selectedIds.size}", fontSize = 16.sp) },
-                    actions = {
-                        TextButton(onClick = { selectedIds = transactions.map { it.transId }.toSet() }) { Text("الكل") }
-                        IconButton(onClick = { onPrintVouchers(transactions.filter { it.transId in selectedIds }, "كشف السندات المحددة (${selectedIds.size})", "", "", false) }) { Icon(Icons.Default.Print, contentDescription = "طباعة") }
-                        IconButton(onClick = { shareVouchersText(transactions.filter { it.transId in selectedIds }) }) { Icon(Icons.Default.Share, contentDescription = "مشاركة") }
-                        IconButton(onClick = { selectedIds.forEach { onDeleteTransaction(it) }; selectedIds = emptySet(); selectionMode = false }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = Color(0xFFC53030)) }
-                        TextButton(onClick = { selectedIds = emptySet(); selectionMode = false }) { Text("إلغاء") }
+            SmartLawyerActionToolbar(onActionTriggered = { act ->
+                when (act) {
+                    "ADD" -> { editingVoucher = null; voucherCategoryMode = "RECEIPT"; showVoucherDialog = true }
+                    "PRINT" -> if (selectedIds.isNotEmpty()) onPrintVouchers(transactions.filter { it.transId in selectedIds }, "كشف السندات المحددة (${selectedIds.size})", "", "", false) else showPrintMenuDialog = true
+                    "EDIT" -> {
+                        if (selectedTab == 0) {
+                            val first = transactions.firstOrNull { it.transId in selectedIds } ?: transactions.firstOrNull()
+                            if (first != null) editingVoucher = first
+                        } else { editingCaseFee = caseFeeSummaries.firstOrNull() }
                     }
-                )
-            } else {
-                SmartLawyerActionToolbar(onActionTriggered = { act ->
-                    when (act) {
-                        "ADD" -> { editingVoucher = null; voucherCategoryMode = "RECEIPT"; showVoucherDialog = true }
-                        "PRINT" -> showPrintMenuDialog = true
-                        "EDIT" -> {
-                            if (selectedTab == 0) {
-                                val first = transactions.firstOrNull { it.transId in selectedIds } ?: transactions.firstOrNull()
-                                if (first != null) editingVoucher = first
-                            } else {
-                                editingCaseFee = caseFeeSummaries.firstOrNull()
-                            }
-                        }
-                        "DELETE" -> { val id = selectedIds.firstOrNull(); if (id != null) { onDeleteTransaction(id); selectedIds = emptySet(); selectionMode = false } }
-                        else -> onToolbarAction(act)
-                    }
-                })
-            }
+                    "DELETE" -> { if (selectedIds.isNotEmpty()) { selectedIds.forEach { onDeleteTransaction(it) }; selectedIds = emptySet(); selectionMode = false } }
+                    else -> onToolbarAction(act)
+                }
+            })
         }
     ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(14.dp),
+            modifier = Modifier.fillMaxSize().imePadding().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -339,7 +325,7 @@ fun FinancialsScreen(
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("اضغط لمعاينة السند • اضغط مطوّلاً للتحديد", fontSize = 12.sp, color = Color.Gray)
-                        if (transactions.isNotEmpty() && !selectionMode) TextButton(onClick = { selectionMode = true }) { Text("تحديد متعدد", fontSize = 12.sp) }
+                        
                     }
                 }
                 if (transactions.isEmpty()) item { Text("لا توجد سندات أو قيود مالية مسجلة بعد.", color = Color.Gray, modifier = Modifier.padding(12.dp)) }
@@ -406,6 +392,14 @@ fun FinancialsScreen(
                     }
                 }
             }
+        }
+        com.smartlawyer.office.ui.components.FloatingSelectionPill(
+            selectedCount = selectedIds.size,
+            onSelectAll = { selectedIds = transactions.map { it.transId }.toSet() },
+            onInvertSelection = { selectedIds = transactions.map { it.transId }.toSet() - selectedIds; if (selectedIds.isEmpty()) selectionMode = false },
+            onClearSelection = { selectedIds = emptySet(); selectionMode = false },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

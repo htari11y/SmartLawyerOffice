@@ -106,36 +106,13 @@ fun ArchiveAndScannerScreen(
 
     Scaffold(
         topBar = {
-            if (selectionMode) {
-                TopAppBar(
-                    title = { Text("المحدد: ${selectedDocIds.size}") },
-                    actions = {
-                        TextButton(onClick = {
-                            selectedDocIds = documents.map { it.docId }.toSet()
-                        }) { Text("الكل") }
-                        TextButton(onClick = {
-                            selectedDocIds = documents.map { it.docId }.toSet() - selectedDocIds
-                            if (selectedDocIds.isEmpty()) selectionMode = false
-                        }) { Text("عكس") }
-                        TextButton(onClick = {
-                            selectedDocIds = emptySet()
-                            selectionMode = false
-                        }) { Text("إلغاء") }
-
-                    }
-                )
-            } else {
-                SmartLawyerActionToolbar(
-                    onActionTriggered = onToolbarAction
-                )
-            }
+            SmartLawyerActionToolbar(onActionTriggered = onToolbarAction)
         }
     ) { padding ->
-
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .imePadding()
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -432,5 +409,13 @@ fun ArchiveAndScannerScreen(
                     }
                 }
             }
+        com.smartlawyer.office.ui.components.FloatingSelectionPill(
+            selectedCount = selectedDocIds.size,
+            onSelectAll = { selectedDocIds = documents.map { it.docId }.toSet() },
+            onInvertSelection = { selectedDocIds = documents.map { it.docId }.toSet() - selectedDocIds; if (selectedDocIds.isEmpty()) selectionMode = false },
+            onClearSelection = { selectedDocIds = emptySet(); selectionMode = false },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+        }
     }
 }

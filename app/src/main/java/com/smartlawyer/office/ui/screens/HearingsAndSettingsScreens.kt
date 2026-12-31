@@ -99,7 +99,9 @@ fun HearingsAndDeadlinesScreen(
             }
         })
     }) { pad ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(pad).imePadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        var visibleIdsRef by remember { mutableStateOf(emptyList<Long>()) }
+        Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+        LazyColumn(modifier = Modifier.fillMaxSize().imePadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("إدارة الجلسات والمواعيد القضائية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
             item { Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("+ تسجيل جلسة جديدة") } }
             if (showSearch) { item { OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("بحث برقم القضية أو الموكل أو الخصم أو المحكمة أو القرار") }, singleLine = true, modifier = Modifier.fillMaxWidth(), trailingIcon = { if (searchQuery.isNotEmpty()) TextButton(onClick = { searchQuery = "" }) { Text("مسح") } }) } }
@@ -128,6 +130,7 @@ fun HearingsAndDeadlinesScreen(
                     else -> true
                 }
             }
+            visibleIdsRef = visible.map { it.hearingId }
             if (visible.isEmpty()) item { Text("لا توجد جلسات ضمن هذا التصنيف.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(visible, key = { it.hearingId }) { item ->
                 Box(modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -139,6 +142,14 @@ fun HearingsAndDeadlinesScreen(
                     if (item.hearingId in selIds) Text("✓", modifier = Modifier.align(Alignment.TopEnd).padding(10.dp), color = MaterialTheme.colorScheme.primary)
                 }
             }
+        }
+        com.smartlawyer.office.ui.components.FloatingSelectionPill(
+            selectedCount = selIds.size,
+            onSelectAll = { selIds = visibleIdsRef.toSet() },
+            onInvertSelection = { selIds = visibleIdsRef.toSet() - selIds; if (selIds.isEmpty()) selMode = false },
+            onClearSelection = { selIds = emptySet(); selMode = false },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }

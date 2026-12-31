@@ -601,7 +601,7 @@ Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Ci
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { previewDialogData = null },
                 title = { Text(pTitle, fontWeight = FontWeight.Bold) },
-                text = { Text(pBody) },
+                text = { androidx.compose.foundation.layout.Column(modifier = androidx.compose.foundation.layout.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) { Text(pBody) } },
                 confirmButton = { androidx.compose.material3.Button(onClick = { previewDialogData = null; printReport(pTitle, pBody, docPrinter) }) { Text("طباعة PDF") } },
                 dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { previewDialogData = null }) { Text("إغلاق") } }
             )

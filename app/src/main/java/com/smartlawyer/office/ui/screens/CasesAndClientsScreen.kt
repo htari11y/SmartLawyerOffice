@@ -149,10 +149,11 @@ fun CasesAndClientsScreen(
             }
         }
     ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding).imePadding()
+                .imePadding()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -181,27 +182,7 @@ fun CasesAndClientsScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
-            if (selectionMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("المحدد: ${selectedCaseIds.size}", modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = {
-                        selectedCaseIds = filteredCases.map { it.caseId }.toSet()
-                    }) { Text("الكل") }
-                    OutlinedButton(onClick = {
-                        val ids = filteredCases.map { it.caseId }.toSet()
-                        selectedCaseIds = ids - selectedCaseIds
-                    }) { Text("عكس") }
-                    OutlinedButton(onClick = {
-                        selectedCaseIds = emptySet()
-                        selectionMode = false
-                    }) { Text("إلغاء") }
 
-                }
-            }
 
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -313,6 +294,14 @@ fun CasesAndClientsScreen(
                     }
                 }
             }
+        }
+        com.smartlawyer.office.ui.components.FloatingSelectionPill(
+            selectedCount = selectedCaseIds.size,
+            onSelectAll = { selectedCaseIds = filteredCases.map { it.caseId }.toSet() },
+            onInvertSelection = { selectedCaseIds = filteredCases.map { it.caseId }.toSet() - selectedCaseIds; if (selectedCaseIds.isEmpty()) selectionMode = false },
+            onClearSelection = { selectedCaseIds = emptySet(); selectionMode = false },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 }
