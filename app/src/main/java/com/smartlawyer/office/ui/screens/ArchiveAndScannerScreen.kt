@@ -199,7 +199,7 @@ fun ArchiveAndScannerScreen(
                             android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                         )
                     }
-                    val folderName = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, treeUri)?.name ?: treeUri.lastPathSegment ?: "مجلد مخصص"
+                    val folderName = android.provider.DocumentsContract.getTreeDocumentId(treeUri).substringAfterLast(':').substringAfterLast('/').ifBlank { "مجلد مخصص" }
                     spScan.edit()
                         .putString("scan_save_tree_uri", treeUri.toString())
                         .putString("scan_save_folder_label", "المختار: $folderName")

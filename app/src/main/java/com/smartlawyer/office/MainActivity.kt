@@ -132,13 +132,18 @@ class MainActivity : FragmentActivity() {
                         fun saveStreamToTarget(srcUri: android.net.Uri, fileName: String, mimeType: String): android.net.Uri {
                             if (!customTreeStr.isNullOrBlank()) {
                                 val treeUri = android.net.Uri.parse(customTreeStr)
-                                val treeDoc = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@MainActivity, treeUri)
-                                val created = treeDoc?.createFile(mimeType, fileName)
-                                if (created != null) {
+                                val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                                    treeUri,
+                                    android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                                )
+                                val createdUri = runCatching {
+                                    android.provider.DocumentsContract.createDocument(contentResolver, parentDocUri, mimeType, fileName)
+                                }.getOrNull()
+                                if (createdUri != null) {
                                     contentResolver.openInputStream(srcUri)?.use { inp ->
-                                        contentResolver.openOutputStream(created.uri)?.use { out -> inp.copyTo(out) }
+                                        contentResolver.openOutputStream(createdUri)?.use { out -> inp.copyTo(out) }
                                     }
-                                    return created.uri
+                                    return createdUri
                                 }
                             }
                             val outFile = File(defaultDir, fileName)
@@ -348,7 +353,6 @@ class MainActivity : FragmentActivity() {
                                 selectedCaseIdForDetails = caseId
                                 currentRoute = "CASE_DETAILS"
                             },
-                            onSaveToAppArchive = { uri, title, cat -> viewModel.registerArchivedUri(uri, title, cat) },
                             onPrintSelected = { ids ->
                                 pendingPrint = PendingPrintRequest.Cases(ids)
                             },
@@ -552,6 +556,7 @@ val clientOps = viewModel.clientOps
                             },
                             onImportAudioOrVideo = { mediaPickerLauncher.launch("*/*") },
                             onSearchByContent = { q -> viewModel.setArchiveSearchQuery(q) },
+                            onSaveToAppArchive = { uri, title, cat -> viewModel.registerArchivedUri(uri, title, cat) },
                             onOpenDocument = { docId ->
                                 lifecycleScope.launch {
                                     val doc = viewModel.getDocumentById(docId) ?: return@launch
