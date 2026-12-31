@@ -59,7 +59,7 @@ class MainActivity : FragmentActivity() {
 
         val scannerOptions = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
-            .setPageLimit(20)
+            .setPageLimit(50)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF, GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
@@ -124,8 +124,42 @@ class MainActivity : FragmentActivity() {
                 val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == RESULT_OK) {
                         val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-                        scanResult?.pdf?.uri?.let { pdfUri ->
-                            viewModel.registerArchivedUri(pdfUri, "مستند_ممسوح_${System.currentTimeMillis()}.pdf", "مستند ممسوح")
+                        val sp = getSharedPreferences("smart_lawyer_prefs", MODE_PRIVATE)
+                        val customTreeStr = sp.getString("scan_save_tree_uri", null)
+                        val saveAsImage = sp.getBoolean("scan_save_as_image", false)
+                        val defaultDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "SmartLawyer_Scans").apply { mkdirs() }
+
+                        fun saveStreamToTarget(srcUri: android.net.Uri, fileName: String, mimeType: String): android.net.Uri {
+                            if (!customTreeStr.isNullOrBlank()) {
+                                val treeUri = android.net.Uri.parse(customTreeStr)
+                                val treeDoc = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                                val created = treeDoc?.createFile(mimeType, fileName)
+                                if (created != null) {
+                                    contentResolver.openInputStream(srcUri)?.use { inp ->
+                                        contentResolver.openOutputStream(created.uri)?.use { out -> inp.copyTo(out) }
+                                    }
+                                    return created.uri
+                                }
+                            }
+                            val outFile = File(defaultDir, fileName)
+                            contentResolver.openInputStream(srcUri)?.use { inp -> outFile.outputStream().use { out -> inp.copyTo(out) } }
+                            return android.net.Uri.fromFile(outFile)
+                        }
+
+                        val pdfUri = scanResult?.pdf?.uri
+                        val pages = scanResult?.pages.orEmpty()
+                        if (!saveAsImage && pdfUri != null) {
+                            val fname = "مستند_ممسوح_${System.currentTimeMillis()}.pdf"
+                            val finalUri = saveStreamToTarget(pdfUri, fname, "application/pdf")
+                            viewModel.registerArchivedUri(finalUri, fname, "مستند PDF عالي الدقة")
+                            Toast.makeText(this@MainActivity, "تم حفظ PDF في مجلد الحفظ: $fname", Toast.LENGTH_LONG).show()
+                        } else if (pages.isNotEmpty()) {
+                            pages.forEachIndexed { idx, page ->
+                                val fname = "صورة_ممسوحة_${System.currentTimeMillis()}_${idx + 1}.jpg"
+                                val finalUri = saveStreamToTarget(page.imageUri, fname, "image/jpeg")
+                                viewModel.registerArchivedUri(finalUri, fname, "صورة عالية الدقة")
+                            }
+                            Toast.makeText(this@MainActivity, "تم حفظ (${pages.size}) صورة عالية الدقة في مجلد الحفظ", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -314,6 +348,7 @@ class MainActivity : FragmentActivity() {
                                 selectedCaseIdForDetails = caseId
                                 currentRoute = "CASE_DETAILS"
                             },
+                            onSaveToAppArchive = { uri, title, cat -> viewModel.registerArchivedUri(uri, title, cat) },
                             onPrintSelected = { ids ->
                                 pendingPrint = PendingPrintRequest.Cases(ids)
                             },
@@ -511,6 +546,9 @@ val clientOps = viewModel.clientOps
                             onLaunchCameraScanner = { _ ->
                                 documentScanner.getStartScanIntent(this@MainActivity)
                                     .addOnSuccessListener { scannerLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+                                    .addOnFailureListener { e ->
+                                        Toast.makeText(this@MainActivity, "تعذر تشغيل الماسح: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
                             },
                             onImportAudioOrVideo = { mediaPickerLauncher.launch("*/*") },
                             onSearchByContent = { q -> viewModel.setArchiveSearchQuery(q) },

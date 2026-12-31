@@ -90,6 +90,42 @@ class RealCloudAiClient(private val context: Context) {
     fun saveApiKey(k: String) = saveApiKeyFor(getSelectedProvider(), k)
     fun getApiKey(): String = getApiKeyFor(getSelectedProvider())
 
+    suspend fun extractFullTextWithAiVision(bitmap: Bitmap, isHandwritten: Boolean): String? = withContext(Dispatchers.IO) {
+        val apiKey = getApiKey().trim()
+        if (apiKey.isBlank()) return@withContext null
+        val baos = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+        val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+        val kind = if (isHandwritten) "مكتوبة بخط اليد (خط عربي/رقعة/نسخ) ومطبوعة" else "مطبوعة وقضائية"
+        val prompt = "أنت خبير تفريغ وثائق قضائية وقانونية. اقرأ هذه الصورة ($kind) واستخرج جميع النصوص المكتوبة فيها بالكامل حرفياً وبنفس الترتيب من أعلى الصفحة إلى أسفلها، بما في ذلك الترويسة، التواريخ، الأرقام، الأسماء، المتن، الهوامش، التوقيعات والأختام، دون حذف أو اختصار أو تلخيص أي كلمة. أخرج النص المستخرج فقط بدون مقدمات."
+        val host = listOf("generativelanguage", "googleapis", "com").joinToString(".")
+        val jsonBody = JSONObject().apply {
+            put("contents", JSONArray().put(
+                JSONObject().put("parts", JSONArray()
+                    .put(JSONObject().put("text", prompt))
+                    .put(JSONObject().put("inline_data", JSONObject().apply {
+                        put("mime_type", "image/jpeg")
+                        put("data", b64)
+                    }))
+                )
+            ))
+        }.toString()
+        for (model in listOf("gemini-2.5-flash", "gemini-2.0-flash")) {
+            val url = "https://$host/v1beta/models/$model:generateContent?key=$apiKey"
+            val req = Request.Builder().url(url).post(jsonBody.toRequestBody("application/json".toMediaType())).build()
+            runCatching {
+                client.newCall(req).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val root = JSONObject(res.body?.string().orEmpty())
+                        val txt = root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+                        if (txt.isNotBlank()) return@withContext txt
+                    }
+                }
+            }
+        }
+        null
+    }
+
     suspend fun generateRealLegalResponse(systemPrompt: String, userPrompt: String): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey().trim()
         if (apiKey.isBlank()) {

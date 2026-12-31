@@ -40,7 +40,8 @@ fun ArchiveAndScannerScreen(
     onSearchByContent: (String) -> Unit,
     onOpenDocument: (Long) -> Unit,
     onToolbarAction: (String) -> Unit,
-    onPrintSelected: (List<Long>) -> Unit = {}
+    onPrintSelected: (List<Long>) -> Unit = {},
+    onSaveToAppArchive: (android.net.Uri, String, String) -> Unit = { _, _, _ -> }
 ) {
     var pathInput by remember(localLibraryPath) {
         mutableStateOf(localLibraryPath)
@@ -178,10 +179,56 @@ fun ArchiveAndScannerScreen(
             HorizontalDivider()
 
             Text(
-                "الماسح الذكي",
+                "الماسح الضوئي عالي الدقة (حفظ دائم خارج التطبيق)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
+
+            val spScan = remember { ctx.getSharedPreferences("smart_lawyer_prefs", android.content.Context.MODE_PRIVATE) }
+            var saveAsImage by remember { mutableStateOf(spScan.getBoolean("scan_save_as_image", false)) }
+            var customScanFolderLabel by remember {
+                mutableStateOf(spScan.getString("scan_save_folder_label", null) ?: "الافتراضي: Download/SmartLawyer_Scans")
+            }
+            val scanFolderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+            ) { treeUri ->
+                if (treeUri != null) {
+                    runCatching {
+                        ctx.contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    }
+                    val folderName = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, treeUri)?.name ?: treeUri.lastPathSegment ?: "مجلد مخصص"
+                    spScan.edit()
+                        .putString("scan_save_tree_uri", treeUri.toString())
+                        .putString("scan_save_folder_label", "المختار: $folderName")
+                        .apply()
+                    customScanFolderLabel = "المختار: $folderName"
+                    android.widget.Toast.makeText(ctx, "تم اعتماد مجلد الحفظ: $folderName", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !saveAsImage,
+                    onClick = { saveAsImage = false; spScan.edit().putBoolean("scan_save_as_image", false).apply() },
+                    label = { Text("حفظ PDF عالي الدقة") }
+                )
+                FilterChip(
+                    selected = saveAsImage,
+                    onClick = { saveAsImage = true; spScan.edit().putBoolean("scan_save_as_image", true).apply() },
+                    label = { Text("حفظ صورة عالية الدقة") }
+                )
+            }
+
+            OutlinedButton(
+                onClick = { scanFolderPicker.launch(null) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("تحديد مجلد حفظ المستندات الممسوحة")
+            }
+            Text("مجلد الحفظ الحالي (لا يتأثر بحذف التطبيق): $customScanFolderLabel", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -215,7 +262,7 @@ fun ArchiveAndScannerScreen(
             HorizontalDivider()
 
             Text(
-                "تفريغ PDF وصور خط اليد إلى طباعة فورية (بدون إنترنت)",
+                "تفريغ خط اليد والطباعة كاملاً دون نقصان (AI + محلي)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
             )
@@ -276,6 +323,20 @@ fun ArchiveAndScannerScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("حفظ Word")
+                    }
+                    Button(
+                        enabled = extractedText.isNotBlank(),
+                        onClick = {
+                            val archiveDir = java.io.File(ctx.getExternalFilesDir(null), "SmartLawyerArchive").apply { mkdirs() }
+                            val fname = "تفريغ_مستند_${System.currentTimeMillis()}.docx"
+                            val docxFile = java.io.File(archiveDir, fname)
+                            printer.exportTextToRtlDocx("مستخرج نصي - مكتب المحامي", extractedText, docxFile)
+                            onSaveToAppArchive(android.net.Uri.fromFile(docxFile), fname, "مستند مفرّغ")
+                            android.widget.Toast.makeText(ctx, "تم الحفظ في مستندات التطبيق: $fname", android.widget.Toast.LENGTH_LONG).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("حفظ في التطبيق")
                     }
                 }
             }

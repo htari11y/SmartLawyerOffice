@@ -21,6 +21,7 @@ data class RetrievedLegalSource(val sourceTitle: String, val articleNumber: Stri
 
 class ArabicDocumentOcrEngine(private val context: Context) {
     private val tessDataManager = TessDataManager(context)
+    private val aiVisionClient = RealCloudAiClient(context)
 
     private fun rotateIfNeeded(uri: Uri, bmp: Bitmap): Bitmap {
         val deg = runCatching {
@@ -88,6 +89,10 @@ class ArabicDocumentOcrEngine(private val context: Context) {
         .trim()
 
     suspend fun processDocumentImage(bitmap: Bitmap, pageNumber: Int, isHandwritten: Boolean = false): OcrPageResult = withContext(Dispatchers.IO) {
+        val aiText = runCatching { aiVisionClient.extractFullTextWithAiVision(bitmap, isHandwritten) }.getOrNull()
+        if (!aiText.isNullOrBlank()) {
+            return@withContext OcrPageResult(pageNumber, cleanOcrText(aiText), emptyList())
+        }
         val prep = tessDataManager.ensureLanguageModelsDownloaded()
         if (prep.isFailure) return@withContext OcrPageResult(pageNumber, "خطأ تحميل نماذج اللغة: ${prep.exceptionOrNull()?.message}", emptyList())
         val prepared = preprocessForOcr(bitmap, isHandwritten)
