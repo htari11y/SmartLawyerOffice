@@ -96,7 +96,7 @@ class RealCloudAiClient(private val context: Context) {
             return@withContext "تنبيه: لم يتم إدخال مفتاح الذكاء الاصطناعي (Gemini API Key). يرجى فتح الإعدادات وإدخال مفتاح صالح يبدأ بـ AIzaSy لتفعيل المساعد الذكي."
         }
 
-        val host = ".".join(["generativelanguage", "googleapis", "com"])
+        val host = listOf("generativelanguage", "googleapis", "com").joinToString(".")
         val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
         val fullText = "$systemPrompt\n\nطلب المحامي:\n$userPrompt"
         val jsonBody = JSONObject().apply {

@@ -40,7 +40,7 @@ class HybridLegalAssistant(
         """.trimIndent()
 
         val aiReply = if (cloudClient != null && cloudClient.getApiKey().isNotBlank()) {
-            cloudClient.generateRealLegalResponse(systemInstruction, userPrompt, cloudClient.getSelectedProvider())
+            cloudClient.generateRealLegalResponse(systemInstruction, userPrompt)
         } else {
             "=== الاستشارة والأسانيد القانونية من القوانين واللوائح اليمنية (وضع العمل المحلي بدون إنترنت) ===\n\n" +
                 "1) موضوع الطلب: $userPrompt\n" +
