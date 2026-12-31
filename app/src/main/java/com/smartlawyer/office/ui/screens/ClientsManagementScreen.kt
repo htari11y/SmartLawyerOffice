@@ -44,6 +44,8 @@ fun ClientsManagementScreen(
     val screenCtx = androidx.compose.ui.platform.LocalContext.current
     var editingClient by remember { mutableStateOf<ClientEntity?>(null) }
     var showForm by remember { mutableStateOf(false) }
+    var selMode by remember { mutableStateOf(false) }
+    var selClientIds by remember { mutableStateOf(setOf<Long>()) }
 
     if (showForm) {
         ClientFormDialog(
@@ -86,7 +88,7 @@ fun ClientsManagementScreen(
             }
             items(clients, key = { "client_${it.clientId}" }) { c ->
                 val cardContext = androidx.compose.ui.platform.LocalContext.current
-                @OptIn(ExperimentalFoundationApi::class) val cardMod = Modifier.fillMaxWidth().combinedClickable(onClick = { onSelectClient(c) }, onLongClick = { onSelectClient(c) })
+                @OptIn(ExperimentalFoundationApi::class) val cardMod = Modifier.fillMaxWidth().combinedClickable(onClick = { if (selMode) { selClientIds = if (c.clientId in selClientIds) selClientIds - c.clientId else selClientIds + c.clientId; if (selClientIds.isEmpty()) selMode = false } else onSelectClient(c) }, onLongClick = { selMode = true; selClientIds = selClientIds + c.clientId; onSelectClient(c) })
                 Card(modifier = cardMod) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text("#${c.serialNumber} • ${c.fullName}", fontWeight = FontWeight.Bold)
