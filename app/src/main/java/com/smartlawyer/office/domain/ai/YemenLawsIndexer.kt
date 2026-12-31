@@ -24,18 +24,13 @@ class YemenLawsIndexer(private val context: Context, private val libraryDao: Lib
     private val ocrEngine = ArabicDocumentOcrEngine(context)
     private val articleRegex = Regex("""(?m)^[\s\*\#\-]*(?:ال)?مادة\s*(?:رقم\s*)?\(?\s*(\d+)\s*\)?[\s:\-–\.]*""")
 
-    fun defaultYemenLawsDir(): File {
-        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val primary = File(dl, "مجموعه القوانين والتشريعات")
-        if (primary.exists()) return primary
-        val alt = File(dl, "مجموعة القوانين والتشريعات")
-        return if (alt.exists()) alt else primary
-    }
+    fun defaultYemenLawsDir(): File =
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
 
     suspend fun indexFolderRecursive(rootDir: File, onProgress: (String) -> Unit = {}): YemenIndexSummary = withContext(Dispatchers.IO) {
         if (!rootDir.exists()) rootDir.mkdirs()
         val supported = setOf("pdf", "docx", "txt", "md")
-        val files = rootDir.walkTopDown().filter { it.isFile && it.extension.lowercase() in supported }.toList()
+        val files = rootDir.walkTopDown().maxDepth(10).filter { it.isFile && it.extension.lowercase() in supported }.toList()
         var totalArticles = 0
         files.forEachIndexed { idx, file ->
             onProgress("فهرسة (${idx + 1}/${files.size}): ${file.nameWithoutExtension}")

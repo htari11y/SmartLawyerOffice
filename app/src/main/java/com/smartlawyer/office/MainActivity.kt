@@ -71,7 +71,7 @@ class MainActivity : FragmentActivity() {
                 var currentRoute by remember { mutableStateOf("DASHBOARD") }
                 var selectedCaseNumberFilter by remember { mutableStateOf<String?>(null) }
                 var selectedCaseIdForDetails by remember { mutableStateOf<Long?>(null) }
-                var localLibraryPath by remember { mutableStateOf(File(getExternalFilesDir(null), "SmartLawyerLibrary").absolutePath) }
+                var localLibraryPath by remember { mutableStateOf(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS).absolutePath) }
 
                 var pendingPrint by remember { mutableStateOf<PendingPrintRequest?>(null) }
 
