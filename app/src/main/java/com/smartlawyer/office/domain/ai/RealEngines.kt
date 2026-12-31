@@ -91,8 +91,8 @@ class RealCloudAiClient(private val context: Context) {
     fun getApiKey(): String = getApiKeyFor(getSelectedProvider())
 
     suspend fun extractFullTextWithAiVision(bitmap: Bitmap, isHandwritten: Boolean): String? = withContext(Dispatchers.IO) {
-        val apiKey = getApiKey().trim()
-        if (apiKey.isBlank()) return@withContext null
+        val apiKey = getApiKeyFor(AiProviderMode.CLOUD_GEMINI).trim().ifBlank { getApiKey().trim() }
+        if (apiKey.isBlank() || apiKey == "LOCAL") return@withContext null
         val baos = java.io.ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, 92, baos)
         val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
@@ -110,7 +110,7 @@ class RealCloudAiClient(private val context: Context) {
                 )
             ))
         }.toString()
-        for (model in listOf("gemini-2.5-flash", "gemini-2.0-flash")) {
+        for (model in listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-1.5-flash", "gemini-1.5-pro")) {
             val url = "https://$host/v1beta/models/$model:generateContent?key=$apiKey"
             val req = Request.Builder().url(url).post(jsonBody.toRequestBody("application/json".toMediaType())).build()
             runCatching {
@@ -127,13 +127,17 @@ class RealCloudAiClient(private val context: Context) {
     }
 
     suspend fun generateRealLegalResponse(systemPrompt: String, userPrompt: String): String = withContext(Dispatchers.IO) {
-        val apiKey = getApiKey().trim()
+        val prov = getSelectedProvider()
+        val apiKey = getApiKey().trim().takeIf { it.isNotBlank() && it != "LOCAL" }
+            ?: getApiKeyFor(AiProviderMode.CLOUD_GEMINI).trim().takeIf { it.isNotBlank() }
+            ?: getApiKeyFor(AiProviderMode.CLOUD_OPENAI).trim().takeIf { it.isNotBlank() }
+            ?: getApiKeyFor(AiProviderMode.CLOUD_DEEPSEEK).trim()
         if (apiKey.isBlank()) {
             return@withContext "تنبيه: لم يتم إدخال مفتاح الذكاء الاصطناعي (Gemini API Key). يرجى فتح الإعدادات وإدخال مفتاح صالح يبدأ بـ AIzaSy لتفعيل المساعد الذكي."
         }
 
         val host = listOf("generativelanguage", "googleapis", "com").joinToString(".")
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        val models = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-1.5-flash", "gemini-1.5-pro")
         val fullText = "$systemPrompt\n\nطلب المحامي:\n$userPrompt"
         val jsonBody = JSONObject().apply {
             put("contents", JSONArray().put(

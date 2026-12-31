@@ -45,12 +45,17 @@ class HybridLegalAssistant(
             $formattedSources
         """.trimIndent()
 
-        val hasCloudKey = cloudClient != null &&
-            cloudClient.getSelectedProvider() != AiProviderMode.LOCAL_ON_DEVICE &&
-            cloudClient.getApiKey().isNotBlank()
+        val activeKey = cloudClient?.getApiKey()?.takeIf { it.isNotBlank() && it != "LOCAL" }
+            ?: cloudClient?.getApiKeyFor(AiProviderMode.CLOUD_GEMINI)?.takeIf { it.isNotBlank() }
+            ?: cloudClient?.getApiKeyFor(AiProviderMode.CLOUD_OPENAI)?.takeIf { it.isNotBlank() }
+            ?: cloudClient?.getApiKeyFor(AiProviderMode.CLOUD_DEEPSEEK)?.takeIf { it.isNotBlank() }
+            ?: ""
+        val hasCloudKey = cloudClient != null && activeKey.isNotBlank()
 
-        val aiReply = if (hasCloudKey) {
-            cloudClient!!.generateRealLegalResponse(systemInstruction, coreTopic)
+        val cloudText = if (hasCloudKey) cloudClient!!.generateRealLegalResponse(systemInstruction, coreTopic) else ""
+        val cloudFailed = cloudText.isBlank() || cloudText.startsWith("خطأ من خادم") || cloudText.startsWith("تعذر الاتصال")
+        val aiReply = if (!cloudFailed) {
+            cloudText
         } else {
             buildString {
                 appendLine("⚖️ التحليل القانوني والاستدلال التشريعي ($country)")

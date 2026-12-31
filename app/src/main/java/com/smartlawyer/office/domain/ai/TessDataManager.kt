@@ -22,14 +22,14 @@ class TessDataManager(private val context: Context) {
         val ara = File(tessDataDir, "ara.traineddata")
         val eng = File(tessDataDir, "eng.traineddata")
         // tessdata_best/ara.traineddata حجمه أكبر من 2MB بينما fast أصغر من 1.5MB
-        return ara.exists() && ara.length() > 2_000_000L && eng.exists() && eng.length() > 1_000_000L
+        return ara.exists() && ara.length() > 5_000_000L && eng.exists() && eng.length() > 1_000_000L
     }
     suspend fun ensureLanguageModelsDownloaded(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             if (areLanguageModelsReady()) return@withContext Result.success(Unit)
             for ((name, url) in modelUrls) {
                 val target = File(tessDataDir, name)
-                val minSize = if (name == "ara.traineddata") 2_000_000L else 1_000_000L
+                val minSize = if (name == "ara.traineddata") 5_000_000L else 1_000_000L
                 if (target.exists() && target.length() > minSize) continue
                 val tmp = File(tessDataDir, "$name.tmp")
                 client.newCall(Request.Builder().url(url).build()).execute().use { res ->

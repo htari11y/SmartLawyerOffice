@@ -84,6 +84,7 @@ class ArabicDocumentOcrEngine(private val context: Context) {
     }
 
     private fun cleanOcrText(raw: String): String = raw
+        .replace(Regex("\\b96(\\d{1,3})\\b"), "%$1")
         .replace(Regex("[|~`^_\\\\]{2,}"), " ")
         .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
@@ -98,11 +99,12 @@ class ArabicDocumentOcrEngine(private val context: Context) {
         val prepared = preprocessForOcr(bitmap, isHandwritten)
         val tessApi = TessBaseAPI()
         try {
-            if (!tessApi.init(tessDataManager.tesseractRootDir.absolutePath, "ara+eng")) {
+            if (!tessApi.init(tessDataManager.tesseractRootDir.absolutePath, "ara")) {
                 return@withContext OcrPageResult(pageNumber, "فشل تهيئة محرك التعرف الضوئي", emptyList())
             }
             tessApi.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
             tessApi.setVariable("preserve_interword_spaces", "1")
+            tessApi.setVariable("tessedit_char_blacklist", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
             tessApi.setImage(prepared)
             val cleaned = cleanOcrText(tessApi.utF8Text.orEmpty())
             OcrPageResult(pageNumber, cleaned, emptyList())

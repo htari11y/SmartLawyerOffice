@@ -540,7 +540,16 @@ val clientOps = viewModel.clientOps
                             },
                             onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
                         )
-                        "ARCHIVE", "LIBRARY", "SCANNER" -> ArchiveAndScannerScreen(
+                        "LIBRARY" -> LegalLibraryScreen(
+                            localLibraryPath = localLibraryPath,
+                            onChangeLibraryPath = { newPath -> localLibraryPath = newPath },
+                            onSendToAiAssistant = { prompt ->
+                                viewModel.generateLegalDocument(null, "الجمهورية اليمنية", "المحكمة المختصة", "تفسير وتحليل نص قانوني", prompt)
+                                currentRoute = "AI_DRAFTER"
+                            },
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
+                        )
+                        "ARCHIVE", "SCANNER" -> ArchiveAndScannerScreen(
                             localLibraryPath = localLibraryPath,
                             documents = liveDocuments,
                             onChangeLibraryPath = { newPath ->

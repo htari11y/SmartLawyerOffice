@@ -72,14 +72,27 @@ fun LegalDraftingStudioScreen(
         }
     }
 
+    val ocrAtt = remember { com.smartlawyer.office.domain.ai.ArabicDocumentOcrEngine(ctx) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            attachedFileName = uri.lastPathSegment ?: "مستند_مرفق"
-            val raw = runCatching {
-                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(2500) } ?: ""
-            }.getOrDefault("")
-            attachedTextSnippet = if (raw.isNotBlank() && !raw.startsWith("%PDF")) "\n[محتوى المستند المرفق]:\n$raw" else "\n[تم إرفاق ملف: $attachedFileName]"
-            Toast.makeText(ctx, "تم إرفاق: $attachedFileName", Toast.LENGTH_SHORT).show()
+            val dName = runCatching { android.provider.DocumentsContract.getDocumentId(uri).substringAfterLast(":").substringAfterLast("/") }.getOrDefault("").ifBlank { uri.lastPathSegment ?: "مرفق" }
+            attachedFileName = dName
+            Toast.makeText(ctx, "جاري قراءة: $dName ...", Toast.LENGTH_SHORT).show()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val txt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val low = dName.lowercase()
+                        when {
+                            low.endsWith(".docx") -> ctx.contentResolver.openInputStream(uri)?.use { i -> org.apache.poi.xwpf.usermodel.XWPFDocument(i).use { d -> org.apache.poi.xwpf.extractor.XWPFWordExtractor(d).use { it.text.orEmpty().take(6000) } } }.orEmpty()
+                            low.endsWith(".pdf") -> ocrAtt.extractTextFromPdfUri(uri, false).take(6000)
+                            low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") -> ocrAtt.extractTextFromImageUri(uri, true).take(6000)
+                            else -> ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(6000) }.orEmpty()
+                        }
+                    }.getOrDefault("")
+                }
+                attachedTextSnippet = if (txt.isNotBlank()) "\n[محتوى المرفق ($dName)]:\n$txt" else "\n[مرفق: $dName]"
+                Toast.makeText(ctx, if (txt.isNotBlank()) "تم استخراج ${txt.length} حرف من المرفق" else "تم إرفاق: $dName", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
