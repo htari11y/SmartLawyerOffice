@@ -280,7 +280,14 @@ fun FinancialsScreen(
                     when (act) {
                         "ADD" -> { editingVoucher = null; voucherCategoryMode = "RECEIPT"; showVoucherDialog = true }
                         "PRINT" -> showPrintMenuDialog = true
-                        "EDIT" -> { val first = transactions.firstOrNull { it.transId in selectedIds }; if (first != null) editingVoucher = first else previewVoucher = transactions.firstOrNull() }
+                        "EDIT" -> {
+                            if (selectedTab == 0) {
+                                val first = transactions.firstOrNull { it.transId in selectedIds } ?: transactions.firstOrNull()
+                                if (first != null) editingVoucher = first
+                            } else {
+                                editingCaseFee = caseFeeSummaries.firstOrNull()
+                            }
+                        }
                         "DELETE" -> { val id = selectedIds.firstOrNull(); if (id != null) { onDeleteTransaction(id); selectedIds = emptySet(); selectionMode = false } }
                         else -> onToolbarAction(act)
                     }

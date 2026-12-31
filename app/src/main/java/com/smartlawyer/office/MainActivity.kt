@@ -134,6 +134,108 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                var pendingSlbUri by remember { mutableStateOf<android.net.Uri?>(null) }
+                val globalImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        var dispName = ""
+                        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) dispName = c.getString(0) ?: ""
+                        }
+                        if (dispName.endsWith(".slb", true) || uri.toString().endsWith(".slb", true)) {
+                            pendingSlbUri = uri
+                        } else {
+                            viewModel.registerArchivedUri(uri, dispName.ifBlank { "مستورد_${System.currentTimeMillis()}" }, "ملف مستورد")
+                        }
+                    }
+                }
+
+                var previewDialogData by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+                fun buildScreenSummaryText(): Pair<String, String> = when (currentRoute) {
+                    "CASE_DETAILS" -> {
+                        val c = liveCases.firstOrNull { it.caseId == selectedCaseIdForDetails }
+                        if (c != null) "ملف القضية ${c.caseNumber}/${c.year}" to "القضية: ${c.caseNumber}/${c.year}\nالموكل: ${c.clientName}\nالخصم: ${c.opponentsInfo}\nالمحكمة: ${c.courtName}\nالموضوع: ${c.subject}"
+                        else "ملف القضية" to "لا توجد بيانات"
+                    }
+                    "CLIENTS" -> "سجل الموكلين (${liveClients.size})" to liveClients.joinToString("\n") { "#${it.serialNumber} • ${it.fullName} • ${it.phone}" }.ifBlank { "لا يوجد موكلون" }
+                    "CASES" -> "سجل القضايا (${liveCases.size})" to liveCases.joinToString("\n") { "قضية ${it.caseNumber}/${it.year} • ${it.clientName}" }.ifBlank { "لا توجد قضايا" }
+                    "HEARINGS" -> "جدول الجلسات (${liveHearings.size})" to liveHearings.joinToString("\n") { "${it.dateAndTime} • قضية ${it.caseNumber}" }.ifBlank { "لا توجد جلسات" }
+                    "FINANCIALS" -> "الملخص المالي" to "الأتعاب: $totalAgreedFees ر.ي\nالمستلم: $totalCollected ر.ي\nالمصروفات: $totalExpenses ر.ي"
+                    "AI_DRAFTER" -> "مسودة المساعد" to uiState.currentDraftText.ifBlank { "لا توجد مسودة" }
+                    else -> "مكتب المحامي الذكي" to "القضايا: ${liveCases.size} | الجلسات: ${liveHearings.size} | غير محدثة: ${uiState.overdueAlertsCount}"
+                }
+
+                fun handleGlobalToolbar(action: String) {
+                    when (action) {
+                        "SAVE" -> { viewModel.refreshDashboardData(); Toast.makeText(this@MainActivity, "تم حفظ ومزامنة البيانات بنجاح", Toast.LENGTH_SHORT).show() }
+                        "COPY", "CUT" -> {
+                            val (t, b) = buildScreenSummaryText()
+                            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText(t, "$t\n$b"))
+                            Toast.makeText(this@MainActivity, "تم نسخ البيانات إلى الحافظة", Toast.LENGTH_SHORT).show()
+                        }
+                        "PASTE" -> {
+                            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clipTxt = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                            Toast.makeText(this@MainActivity, if (clipTxt.isNotBlank()) "نص الحافظة: ${clipTxt.take(60)}" else "الحافظة فارغة", Toast.LENGTH_SHORT).show()
+                        }
+                        "ADD" -> when (currentRoute) {
+                            "CASE_DETAILS" -> { val c = liveCases.firstOrNull { it.caseId == selectedCaseIdForDetails }; if (c != null) { selectedCaseNumberFilter = c.caseNumber; currentRoute = "HEARINGS" } }
+                            "ARCHIVE", "LIBRARY", "SCANNER" -> globalImportLauncher.launch(arrayOf("*/*"))
+                            else -> currentRoute = "CASES"
+                        }
+                        "EDIT" -> when (currentRoute) {
+                            "CASE_DETAILS" -> currentRoute = "CASES"
+                            "DASHBOARD" -> currentRoute = "HEARINGS"
+                            else -> Toast.makeText(this@MainActivity, "اختر السجل المطلوب ثم اضغط تعديل", Toast.LENGTH_SHORT).show()
+                        }
+                        "DELETE" -> Toast.makeText(this@MainActivity, "حدد السجل بالضغط المطوّل أولاً لحذفه", Toast.LENGTH_SHORT).show()
+                        "SEARCH" -> if (currentRoute in listOf("DASHBOARD", "CASE_DETAILS", "FINANCIALS")) currentRoute = "CASES" else Toast.makeText(this@MainActivity, "استخدم خانة البحث أعلى القائمة", Toast.LENGTH_SHORT).show()
+                        "PREVIEW" -> previewDialogData = buildScreenSummaryText()
+                        "SHARE" -> {
+                            val (t, b) = buildScreenSummaryText()
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, t); putExtra(android.content.Intent.EXTRA_TEXT, "$t\n\n$b") }
+                            startActivity(android.content.Intent.createChooser(send, "مشاركة عبر"))
+                        }
+                        "PRINT" -> { val (t, b) = buildScreenSummaryText(); printReport(t, b, docPrinter) }
+                        "IMPORT" -> globalImportLauncher.launch(arrayOf("*/*"))
+                        "EXPORT" -> {
+                            when (currentRoute) {
+                                "CASES", "CASE_DETAILS" -> pendingPrint = PendingPrintRequest.Cases(liveCases.map { it.caseId })
+                                "HEARINGS" -> pendingPrint = PendingPrintRequest.Hearings(liveHearings.map { it.hearingId })
+                                "FINANCIALS" -> {
+                                    val headers = listOf("المصروفات", "المتبقي", "إجمالي المستلم", "الدفعة المقدمة", "الأتعاب المتفق عليها", "الموكل", "رقم القضية")
+                                    val rows = liveCaseFeeSummaries.map { c ->
+                                        listOf(String.format(java.util.Locale.US, "%,.2f", c.totalExpenses), String.format(java.util.Locale.US, "%,.2f", c.remainingBalance), String.format(java.util.Locale.US, "%,.2f", c.totalCollected), String.format(java.util.Locale.US, "%,.2f", c.advancePayment), String.format(java.util.Locale.US, "%,.2f", c.agreedFees), c.clientName, "${c.caseNumber}/${c.year}")
+                                    }
+                                    printTableReport("تقرير أتعاب جميع القضايا", headers to rows, docPrinter, viewModel.getOfficialLetterhead("FINANCIALS", true))
+                                }
+                                "CLIENTS" -> {
+                                    val headers = listOf("العنوان", "الهوية", "الهاتف", "الاسم الكامل", "الرقم")
+                                    val rows = liveClients.map { cl ->
+                                        listOf(cl.address, cl.nationalId, cl.phone, cl.fullName, cl.serialNumber.toString())
+                                    }
+                                    printTableReport("سجل بيانات الموكلين", headers to rows, docPrinter, viewModel.getOfficialLetterhead("CLIENTS", true))
+                                }
+                                else -> lifecycleScope.launch {
+                                    runCatching {
+                                        val txt = viewModel.buildCasesPrintText()
+                                        val dlDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                        dlDir.mkdirs()
+                                        val outFile = File(dlDir, "تصدير_المكتب_${System.currentTimeMillis()}.docx")
+                                        docPrinter.exportTextToRtlDocx("تقرير شامل - مكتب المحامي الذكي", txt, outFile)
+                                        Toast.makeText(this@MainActivity, "تم التصدير إلى Download: ${outFile.name}", Toast.LENGTH_LONG).show()
+                                    }.onFailure { e ->
+                                        Toast.makeText(this@MainActivity, e.message ?: "تعذّر التصدير", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        else -> handleGlobalToolbar(action)
+                    }
+                }
+
                 LaunchedEffect(Unit) {
                     securityManager.authenticateLawyer(
                         activity = this@MainActivity,
@@ -198,7 +300,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             },
-                            onToolbarAction = { action -> viewModel.handleToolbarAction(action) }
+                            onToolbarAction = { action -> handleGlobalToolbar(action) }
                         )
                         "CASES" -> CasesAndClientsScreen(
                             cases = liveCases,
@@ -221,7 +323,7 @@ class MainActivity : FragmentActivity() {
                                             .onSuccess { body -> printReport("سجل القضايا", body, docPrinter) }
                                             .onFailure { error -> Toast.makeText(this@MainActivity, error.message ?: "تعذرت طباعة القضايا", Toast.LENGTH_LONG).show() }
                                     }
-                                    else -> viewModel.handleToolbarAction(action)
+                                    else -> handleGlobalToolbar(action)
                                 }
                             }
                         )
@@ -254,7 +356,7 @@ onScanDocForCase = { currentRoute = "SCANNER" },
 onAddPaymentForCase = { currentRoute = "FINANCIALS" },
 onToolbarAction = { action ->
 if (action == "BACK") currentRoute = "CASES"
-else viewModel.handleToolbarAction(action)
+else handleGlobalToolbar(action)
 }
 )
 }
@@ -288,7 +390,7 @@ val clientOps = viewModel.clientOps
                                 onSaveNew = { draft -> lifecycleScope.launch { clientOps.registerClient(draft) } },
                                 onSaveEdit = { id, draft -> lifecycleScope.launch { clientOps.updateClientWithHistory(id, draft) } },
                                 onArchive = { id -> lifecycleScope.launch { clientOps.archiveClient(id) } },
-                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                                onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
                             )
                         }
                         "HEARINGS" -> androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
@@ -335,7 +437,7 @@ val clientOps = viewModel.clientOps
                                         pendingPrint = PendingPrintRequest.Hearings(ids)
                                             }
                                         }
-                                        else -> viewModel.handleToolbarAction(action)
+                                        else -> handleGlobalToolbar(action)
                                     }
                                 }
                             )
@@ -395,7 +497,7 @@ val clientOps = viewModel.clientOps
                                 }
                                 printTableReport(repTitle, headers to rows, docPrinter, viewModel.getOfficialLetterhead("FINANCIALS", true))
                             },
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
                         )
                         "ARCHIVE", "LIBRARY", "SCANNER" -> ArchiveAndScannerScreen(
                             localLibraryPath = localLibraryPath,
@@ -422,7 +524,7 @@ val clientOps = viewModel.clientOps
                                     }.onFailure { Toast.makeText(this@MainActivity, "تعذر فتح الملف", Toast.LENGTH_SHORT).show() }
                                 }
                             },
-                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) },
+                            onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) },
 
                             onPrintSelected = { ids ->
                                 lifecycleScope.launch {
@@ -459,9 +561,9 @@ val clientOps = viewModel.clientOps
         docPrinter.renderLegalTextToPdf(title, body, selectedConfig, outputPdf)
     }
 },
-onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
 )
-"DEADLINES" -> DeadlinesCalculatorScreen(onToolbarAction = { act -> if (act == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(act) })
+"DEADLINES" -> DeadlinesCalculatorScreen(onToolbarAction = { act -> if (act == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(act) })
                         "SETTINGS" -> SettingsScreen(initialLetterhead = viewModel.getOfficialLetterhead("HEARINGS", false), onSaveLetterhead = { r, b, idx, h, att, addr -> viewModel.saveOfficialLetterhead(r, b, idx, h, att, addr) }, 
 currentApiKey = viewModel.cloudAiClient.getApiKey(),
 onSaveApiKey = { key ->
@@ -488,12 +590,58 @@ recreate()
 .onFailure { e -> Toast.makeText(this@MainActivity, e.message ?: "فشلت الاستعادة", Toast.LENGTH_LONG).show() }
 }
 },
-onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else viewModel.handleToolbarAction(action) }
+onToolbarAction = { action -> if (action == "BACK") currentRoute = "DASHBOARD" else handleGlobalToolbar(action) }
 )
 }
 if (uiState.isLoading) {
 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
+
+        previewDialogData?.let { (pTitle, pBody) ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { previewDialogData = null },
+                title = { Text(pTitle, fontWeight = FontWeight.Bold) },
+                text = { Text(pBody) },
+                confirmButton = { androidx.compose.material3.Button(onClick = { previewDialogData = null; printReport(pTitle, pBody, docPrinter) }) { Text("طباعة PDF") } },
+                dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { previewDialogData = null }) { Text("إغلاق") } }
+            )
+        }
+
+        pendingSlbUri?.let { slbUri ->
+            var slbPass by remember { mutableStateOf("") }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingSlbUri = null },
+                title = { Text("استعادة نسخة احتياطية مشفرة (.slb)") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = slbPass,
+                        onValueChange = { slbPass = it },
+                        label = { Text("أدخل كلمة مرور النسخة الاحتياطية") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(onClick = {
+                        val u = slbUri
+                        val pw = slbPass
+                        pendingSlbUri = null
+                        lifecycleScope.launch {
+                            val archiveDir = File(getExternalFilesDir(null), "SmartLawyerArchive")
+                            securityManager.restoreEncryptedBackupFromUri(pw, u, archiveDir)
+                                .onSuccess {
+                                    Toast.makeText(this@MainActivity, "تمت استعادة البيانات بنجاح!", Toast.LENGTH_LONG).show()
+                                    recreate()
+                                }
+                                .onFailure { e -> Toast.makeText(this@MainActivity, e.message ?: "فشلت الاستعادة", Toast.LENGTH_LONG).show() }
+                        }
+                    }) { Text("استعادة الآن") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.OutlinedButton(onClick = { pendingSlbUri = null }) { Text("إلغاء") }
+                }
+            )
+        }
 
 
         pendingPrint?.let { req ->

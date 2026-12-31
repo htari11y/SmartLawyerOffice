@@ -60,7 +60,8 @@ fun ClientsManagementScreen(
 
     Scaffold(topBar = { SmartLawyerActionToolbar(onActionTriggered = { act ->
         when (act) {
-            "EDIT" -> if (selectedClient != null) { editingClient = selectedClient; showForm = true } else android.widget.Toast.makeText(screenCtx, "اختر موكلاً أولاً لتعديله", android.widget.Toast.LENGTH_SHORT).show()
+            "ADD" -> { editingClient = null; showForm = true }
+            "EDIT" -> { val t = selectedClient ?: clients.firstOrNull(); if (t != null) { editingClient = t; showForm = true } else android.widget.Toast.makeText(screenCtx, "لا يوجد موكلون للتعديل", android.widget.Toast.LENGTH_SHORT).show() }
             "DELETE" -> if (selectedClient != null) { onArchive(selectedClient.clientId); onSelectClient(null) } else android.widget.Toast.makeText(screenCtx, "اختر موكلاً أولاً لحذفه/أرشفته", android.widget.Toast.LENGTH_SHORT).show()
             else -> onToolbarAction(act)
         }

@@ -124,9 +124,9 @@ fun CasesAndClientsScreen(
                     when (action) {
                         "ADD" -> { editingCase = null; showAddDialog = true }
                         "EDIT" -> {
-                            val found = cases.firstOrNull { it.caseId in selectedCaseIds }
+                            val found = cases.firstOrNull { it.caseId in selectedCaseIds } ?: cases.firstOrNull()
                             if (found != null) editingCase = found
-                            else android.widget.Toast.makeText(screenCtx, "حدد قضية بالضغط المطوّل أولاً لتعديلها", android.widget.Toast.LENGTH_SHORT).show()
+                            else android.widget.Toast.makeText(screenCtx, "لا توجد قضايا للتعديل", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         "DELETE" -> {
                             val id = selectedCaseIds.firstOrNull()

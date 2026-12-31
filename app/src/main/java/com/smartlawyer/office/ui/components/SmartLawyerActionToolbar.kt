@@ -136,18 +136,12 @@ fun SmartLawyerActionToolbar(
                                 when {
                                     item.requiresConfirmation -> pendingConfirmation = item
                                     item.id == "COPY" || item.id == "CUT" -> {
-                                        if (selectedTextForClipboard.isNotEmpty()) {
-                                            clipboardManager.setText(
-                                                AnnotatedString(selectedTextForClipboard)
-                                            )
-                                            onActionTriggered(item.id)
-                                        }
+                                        if (selectedTextForClipboard.isNotEmpty()) clipboardManager.setText(AnnotatedString(selectedTextForClipboard))
+                                        onActionTriggered(item.id)
                                     }
                                     item.id == "PASTE" -> {
-                                        clipboardManager.getText()?.text?.let { text ->
-                                            onPasteText(text)
-                                            onActionTriggered(item.id)
-                                        }
+                                        clipboardManager.getText()?.text?.let { text -> onPasteText(text) }
+                                        onActionTriggered(item.id)
                                     }
                                     else -> onActionTriggered(item.id)
                                 }
