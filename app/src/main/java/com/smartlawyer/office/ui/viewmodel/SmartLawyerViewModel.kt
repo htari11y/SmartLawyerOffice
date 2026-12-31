@@ -476,6 +476,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
             else -> sortedRows
         }
+        val upcomingOnly = false
         val rows = if (upcomingOnly) {
             baseRows.filter { r ->
                 val nextMs = effectiveNextMillis(r)

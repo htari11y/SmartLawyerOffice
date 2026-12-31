@@ -45,7 +45,7 @@ fun HearingsAndDeadlinesScreen(
     onScheduleHearing: (Long, String, String, Long, String, String, Long, String, String) -> Unit,
     onAttachDocument: (Long, Long, Uri) -> Unit,
     onToolbarAction: (String) -> Unit,
-    onPrintSelected: (List<Long>) -> Unit = {},
+    onPrintSelected: (List<Long>, Boolean) -> Unit = { _, _ -> },
     onOutcomeSaved: () -> Unit = {},
     onDeleteHearing: (Long) -> Unit = {}
 ) {
