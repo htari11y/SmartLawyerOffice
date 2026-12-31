@@ -214,7 +214,7 @@ class MainActivity : FragmentActivity() {
                                 "CLIENTS" -> {
                                     val headers = listOf("العنوان", "الهوية", "الهاتف", "الاسم الكامل", "الرقم")
                                     val rows = liveClients.map { cl ->
-                                        listOf(cl.address, cl.nationalId, cl.phone, cl.fullName, cl.serialNumber.toString())
+                                        listOf(cl.address.orEmpty(), cl.nationalId.orEmpty(), cl.phone.orEmpty(), cl.fullName, cl.serialNumber.toString())
                                     }
                                     printTableReport("سجل بيانات الموكلين", headers to rows, docPrinter, viewModel.getOfficialLetterhead("CLIENTS", true))
                                 }
