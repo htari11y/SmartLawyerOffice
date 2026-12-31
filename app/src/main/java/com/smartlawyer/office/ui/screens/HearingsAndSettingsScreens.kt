@@ -111,14 +111,17 @@ fun HearingsAndDeadlinesScreen(
                 }
             }
             val today = LocalDate.now()
-            val src = if (filterTab == "الكل" || caseNumberFilter.isNullOrBlank()) hearings else hearings.filter { it.caseNumber == caseNumberFilter }
+            val inWin = LocalTime.now().isBefore(LocalTime.of(14, 0))
+            val src = if (filterTab in listOf("الكل", "اليوم") || caseNumberFilter.isNullOrBlank()) hearings else hearings.filter { it.caseNumber == caseNumberFilter }
             val q = searchQuery.trim()
+            val pIds = src.filter { it.nextHearingDate != null && it.nextHearingDate > 0L && Instant.ofEpochMilli(it.nextHearingDate).atZone(ZoneId.systemDefault()).toLocalDate() == today }.map { it.hearingId }.toSet()
             val visible = src.filter { h ->
                 val matchQ = q.isEmpty() || h.caseNumber.contains(q, true) || h.clientName.contains(q, true) || h.courtName.contains(q, true) || h.status.contains(q, true) || h.courtDecision.contains(q, true)
                 if (!matchQ) return@filter false
                 val d = if (h.hearingDateMillis > 0L) Instant.ofEpochMilli(h.hearingDateMillis).atZone(ZoneId.systemDefault()).toLocalDate() else LocalDate.MIN
+                val nd = if (h.nextHearingDate != null && h.nextHearingDate > 0L) Instant.ofEpochMilli(h.nextHearingDate).atZone(ZoneId.systemDefault()).toLocalDate() else LocalDate.MIN
                 when (filterTab) {
-                    "اليوم" -> d == today
+                    "اليوم" -> inWin && ((nd == today) || (d == today && h.hearingId !in pIds && src.none { p -> p.caseId == h.caseId && p.hearingId in pIds }))
                     "القادمة" -> h.status in listOf("قادمة", "مجدولة") && d >= today
                     "المؤجلة" -> h.status in listOf("تأجيل", "تأجلت")
                     "السجل السابق" -> h.status !in listOf("قادمة", "مجدولة")

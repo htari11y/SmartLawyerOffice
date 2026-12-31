@@ -378,6 +378,14 @@ class SmartLawyerViewModel(application: Application) : AndroidViewModel(applicat
             }
             _uiState.update {
                 it.copy(
+                    todayHearingsCount = if (java.time.LocalTime.now().isBefore(java.time.LocalTime.of(14, 0))) {
+                        val td = java.time.LocalDate.now()
+                        db.hearingDao().getAllHearingsForPrint(null).count { r ->
+                            val hd = java.time.Instant.ofEpochMilli(r.hearing.hearingDate).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            val nd = r.hearing.nextHearingDate?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+                            (nd == td) || (hd == td && r.hearing.previousHearingId == null)
+                        }
+                    } else 0,
                     overdueAlertsCount = uiHearings.count { h -> h.isOverdueMinutes },
                     hearingsList = uiHearings
                 )
@@ -477,7 +485,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             else -> sortedRows
         }
         val upcomingOnly = false
-        val rows = if (upcomingOnly) {
+        val rows = if (upcomingOnly && hearingIds.isEmpty()) {
             baseRows.filter { r ->
                 val nextMs = effectiveNextMillis(r)
                 r.hearing.decisionCategory in listOf("قادمة", "مجدولة") &&
@@ -579,7 +587,7 @@ suspend fun buildHearingsPrintText(caseId: Long? = null, hearingIds: List<Long> 
             caseId != null -> sortedRows.filter { it.hearing.caseId == caseId }
             else -> sortedRows
         }
-        val rows = if (upcomingOnly) {
+        val rows = if (upcomingOnly && hearingIds.isEmpty()) {
             baseRows.filter { r ->
                 val nMs = effNextMs(r)
                 val isChildPlaceholder = r.hearing.decisionCategory in listOf("قادمة", "مجدولة") && r.hearing.previousHearingId != null

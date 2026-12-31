@@ -90,59 +90,54 @@ class RealCloudAiClient(private val context: Context) {
     fun saveApiKey(k: String) = saveApiKeyFor(getSelectedProvider(), k)
     fun getApiKey(): String = getApiKeyFor(getSelectedProvider())
 
-    suspend fun generateRealLegalResponse(
-        sys: String, usr: String, m: AiProviderMode = getSelectedProvider()
-    ): String = withContext(Dispatchers.IO) {
-        if (m == AiProviderMode.LOCAL_ON_DEVICE)
-            return@withContext "$sys\n\n[الوضع المحلي]: $usr"
-        val k = getApiKeyFor(m)
-        if (k.isBlank())
-            return@withContext "أدخل مفتاح ${getProviderDisplayName(m)} في الإعدادات."
-        try {
-            when (m) {
-                AiProviderMode.CLOUD_GEMINI -> callGemini(k, sys, usr)
-                AiProviderMode.CLOUD_OPENAI -> callOpenAi(
-                    "https://api.openai.com/v1/chat/completions",
-                    k, "gpt-4o-mini", sys, usr
-                )
-                AiProviderMode.CLOUD_DEEPSEEK -> callOpenAi(
-                    "https://api.deepseek.com/chat/completions",
-                    k, "deepseek-chat", sys, usr
-                )
-                else -> "غير مدعوم"
+    suspend fun generateRealLegalResponse(systemPrompt: String, userPrompt: String): String = withContext(Dispatchers.IO) {
+        val apiKey = getApiKey().trim()
+        if (apiKey.isBlank()) {
+            return@withContext "تنبيه: لم يتم إدخال مفتاح الذكاء الاصطناعي (Gemini API Key). يرجى فتح الإعدادات وإدخال مفتاح صالح يبدأ بـ AIzaSy لتفعيل المساعد الذكي."
+        }
+
+        val host = ".".join(["generativelanguage", "googleapis", "com"])
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        val fullText = "$systemPrompt\n\nطلب المحامي:\n$userPrompt"
+        val jsonBody = JSONObject().apply {
+            put("contents", JSONArray().put(
+                JSONObject().put("parts", JSONArray().put(
+                    JSONObject().put("text", fullText)
+                ))
+            ))
+        }.toString()
+
+        var lastError = ""
+        for (model in models) {
+            val url = "https://$host/v1beta/models/$model:generateContent?key=$apiKey"
+            val request = Request.Builder()
+                .url(url)
+                .post(jsonBody.toRequestBody("application/json".toMediaType()))
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string() ?: ""
+                    if (response.isSuccessful) {
+                        val root = JSONObject(bodyStr)
+                        return@withContext root.getJSONArray("candidates")
+                            .getJSONObject(0)
+                            .getJSONObject("content")
+                            .getJSONArray("parts")
+                            .getJSONObject(0)
+                            .getString("text")
+                    }
+                    lastError = when (response.code) {
+                        400 -> "مفتاح Gemini API غير صالح (400). تأكد من نسخ المفتاح كاملاً بدون مسافات من Google AI Studio وإعادة حفظه في الإعدادات."
+                        403 -> "مفتاح API غير مفعّل أو محظور الصلاحيات (403). تأكد من تفعيل Generative Language API."
+                        429 -> "تم تجاوز الحد المجاني المسموح به حالياً في حساب Gemini (429). انتظر دقيقة واحدة ثم أعد المحاولة، أو استخدم مفتاحاً بحصة نشطة."
+                        else -> "خطأ من خادم الذكاء الاصطناعي (${response.code})."
+                    }
+                    if (response.code == 400 || response.code == 403) return@withContext lastError
+                }
+            } catch (e: Exception) {
+                lastError = "تعذر الاتصال بالشبكة: ${e.message}"
             }
-        } catch (e: Exception) { "خطأ شبكة: ${e.message}" }
-    }
-
-    private fun callGemini(k: String, sys: String, usr: String): String {
-        val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$k"
-        val p1 = JSONObject().put("text", "$sys\n\n$usr")
-        val c1 = JSONObject().put("parts", JSONArray().put(p1))
-        val b = JSONObject().put("contents", JSONArray().put(c1))
-        val req = Request.Builder().url(u)
-            .post(b.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(req).execute().use { res ->
-            val s = res.body?.string() ?: ""
-            if (!res.isSuccessful) return "خطأ Gemini (${res.code}): $s"
-            return JSONObject(s).getJSONArray("candidates").getJSONObject(0)
-                .getJSONObject("content").getJSONArray("parts")
-                .getJSONObject(0).getString("text")
         }
-    }
-
-    private fun callOpenAi(u: String, k: String, mod: String, sys: String, usr: String): String {
-        val msgs = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", sys))
-            .put(JSONObject().put("role", "user").put("content", usr))
-        val b = JSONObject().put("model", mod).put("messages", msgs)
-        val req = Request.Builder().url(u)
-            .addHeader("Authorization", "Bearer $k")
-            .post(b.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(req).execute().use { res ->
-            val s = res.body?.string() ?: ""
-            if (!res.isSuccessful) return "خطأ (${res.code}): $s"
-            return JSONObject(s).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").getString("content")
-        }
+        return@withContext lastError
     }
 }
